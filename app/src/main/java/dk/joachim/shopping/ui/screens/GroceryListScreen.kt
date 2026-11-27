@@ -28,8 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -80,6 +81,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -155,6 +157,7 @@ fun GroceryListScreen(
     val items = list?.items ?: emptyList()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val context = LocalContext.current
+    var showCalculator by rememberSaveable { mutableStateOf(false) }
     BackHandler { onNavigateBack() }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -186,6 +189,12 @@ fun GroceryListScreen(
                 },
                 actions = {
                     if (list != null) {
+                        IconButton(onClick = { showCalculator = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Calculate,
+                                contentDescription = stringResource(R.string.calculator_open)
+                            )
+                        }
                         IconButton(onClick = {
                             runCatching {
                                 context.startActivity(
@@ -194,7 +203,7 @@ fun GroceryListScreen(
                             }
                         }) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_mp_blue_mono),
+                                painter = painterResource(R.drawable.ic_vipps_smile),
                                 contentDescription = "Åbn MobilePay",
                                 tint = if (isSystemInDarkTheme()) Color.White else Color.Black,
                                 modifier = Modifier.size(24.dp),
@@ -293,6 +302,15 @@ fun GroceryListScreen(
         } // PullToRefreshBox
     }
 
+    if (showCalculator) {
+        var calculator by rememberSaveable { mutableStateOf(CalculatorState()) }
+        CalculatorDialog(
+            calculator = calculator,
+            onCalculatorChange = { calculator = it },
+            onDismiss = { showCalculator = false }
+        )
+    }
+
     if (uiState.showAddItemDialog) {
         AddGroceryItemDialog(
             name = uiState.newItemName,
@@ -362,12 +380,19 @@ private fun GroceryItemList(
     var futureItemsExpanded by rememberSaveable { mutableStateOf(false) }
     var scrollToFutureItemId by remember { mutableStateOf<String?>(null) }
 
-    val listState = remember { LazyListState() }
+    val listState = rememberLazyListState()
+    var handledInitialSync by rememberSaveable { mutableStateOf(false) }
+    var handledItemAddedCount by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(initialSyncDone) {
-        if (initialSyncDone) listState.scrollToItem(0)
+        if (initialSyncDone && !handledInitialSync) {
+            handledInitialSync = true
+            listState.scrollToItem(0)
+        }
     }
     LaunchedEffect(itemAddedCount) {
-        if (itemAddedCount > 0) listState.animateScrollToItem(0)
+        val itemWasAdded = itemAddedCount > handledItemAddedCount
+        handledItemAddedCount = itemAddedCount
+        if (itemWasAdded) listState.animateScrollToItem(0)
     }
 
     LaunchedEffect(scrollToFutureItemId, futureItems) {

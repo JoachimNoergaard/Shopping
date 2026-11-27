@@ -2868,7 +2868,7 @@ private fun MenuPlanCard(
         AnimatedVisibility(visible = isExpanded) {
             Column(modifier = Modifier.padding(start = 20.dp, end = 16.dp, bottom = 12.dp)) {
                 if (plan.description.isNotBlank()) {
-                    Text(
+                    LinkedText(
                         text = plan.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

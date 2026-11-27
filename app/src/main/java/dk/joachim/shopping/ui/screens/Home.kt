@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -51,12 +52,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,14 +77,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dk.joachim.shopping.R
 import dk.joachim.shopping.data.GroceryList
 import dk.joachim.shopping.data.ShoppingRepository
-import dk.joachim.shopping.data.ShoppingRepository.LAST_MAIN_SECTION_COOKING
-import dk.joachim.shopping.data.ShoppingRepository.LAST_MAIN_SECTION_GROCERY_HOME
+import dk.joachim.shopping.ui.twoFingerSwipe
 
 @Suppress("LongParameterList", "LongMethod", "FunctionNaming")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroceryListsScreen(
     viewModel: GroceryListsViewModel = viewModel(),
+    showCooking: Boolean,
+    onShowShopping: () -> Unit,
+    onShowCooking: () -> Unit,
     onNavigateToList: (String) -> Unit,
     onNavigateToProfile: () -> Unit = {},
     onNavigateToCategories: () -> Unit = {},
@@ -90,13 +94,14 @@ fun GroceryListsScreen(
     onNavigateToShops: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val shoppingAppBarState = rememberTopAppBarState()
+    val cookingAppBarState = rememberTopAppBarState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        state = if (showCooking) cookingAppBarState else shoppingAppBarState,
+    )
+    val groceryListsState = rememberLazyListState()
+    val sectionState = rememberSaveableStateHolder()
     var showMenu by remember { mutableStateOf(false) }
-    var selectedTab by remember {
-        mutableIntStateOf(
-            if (ShoppingRepository.getLastMainSection() == LAST_MAIN_SECTION_COOKING) 1 else 0
-        )
-    }
 
     val cookingViewModel: CookingViewModel = viewModel()
     val cookingUiState by cookingViewModel.uiState.collectAsStateWithLifecycle()
@@ -105,10 +110,9 @@ fun GroceryListsScreen(
         cookingUiState.recipeSearchFieldFocused || cookingUiState.searchQuery.isNotBlank()
     val pendingTimerNav by ShoppingRepository.pendingTimerNavigation.collectAsStateWithLifecycle()
 
-    LaunchedEffect(pendingTimerNav) {
+    LaunchedEffect(pendingTimerNav, showCooking) {
         val p = pendingTimerNav ?: return@LaunchedEffect
-        selectedTab = 1
-        ShoppingRepository.saveLastMainSection(LAST_MAIN_SECTION_COOKING)
+        if (!showCooking) return@LaunchedEffect
         cookingViewModel.syncRecipesFromServer()
         cookingViewModel.syncMenuPlansFromServer()
         when {
@@ -130,8 +134,8 @@ fun GroceryListsScreen(
         }
     }
 
-    LaunchedEffect(selectedTab) {
-        if (selectedTab == 1) {
+    LaunchedEffect(showCooking) {
+        if (showCooking) {
             cookingViewModel.syncRecipesFromServer()
             cookingViewModel.syncMenuPlansFromServer()
         }
@@ -140,14 +144,18 @@ fun GroceryListsScreen(
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
+            .twoFingerSwipe(
+                towardLeft = !showCooking,
+                onSwipe = if (showCooking) onShowShopping else onShowCooking,
+            )
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            if (!(selectedTab == 1 && isRecipeFullScreen)) {
+            if (!(showCooking && isRecipeFullScreen)) {
                 TopAppBar(
                     title = {
                         Text(
-                            text = if (selectedTab == 1) "CookingShark"
+                            text = if (showCooking) "CookingShark"
                                 else stringResource(R.string.app_name),
                             fontWeight = FontWeight.Bold,
                             color = if (isSystemInDarkTheme()) Color.White else Color(LOGO_COLOR)
@@ -169,7 +177,7 @@ fun GroceryListsScreen(
                     },
                     actions = {
                         when {
-                            selectedTab == 1 && showCookingRecipeSearch && !isRecipeFullScreen -> {
+                            showCooking && showCookingRecipeSearch && !isRecipeFullScreen -> {
                                 IconButton(onClick = cookingViewModel::dismissRecipeSearch) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
@@ -177,7 +185,7 @@ fun GroceryListsScreen(
                                     )
                                 }
                             }
-                            selectedTab != 1 -> {
+                            !showCooking -> {
                                 Box {
                                     IconButton(onClick = { showMenu = true }) {
                                         Icon(
@@ -219,7 +227,7 @@ fun GroceryListsScreen(
             }
         },
         floatingActionButton = {
-            if (selectedTab == 0) {
+            if (!showCooking) {
                 FloatingActionButton(
                     onClick = viewModel::showAddListDialog,
                     containerColor = MaterialTheme.colorScheme.primary
@@ -229,14 +237,11 @@ fun GroceryListsScreen(
             }
         },
         bottomBar = {
-            if (!(selectedTab == 1 && isRecipeFullScreen)) {
+            if (!(showCooking && isRecipeFullScreen)) {
                 NavigationBar {
                     NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = {
-                            selectedTab = 0
-                            ShoppingRepository.saveLastMainSection(LAST_MAIN_SECTION_GROCERY_HOME)
-                        },
+                        selected = !showCooking,
+                        onClick = onShowShopping,
                         icon = {
                             Icon(
                                 imageVector = Icons.Default.ShoppingCart,
@@ -246,11 +251,8 @@ fun GroceryListsScreen(
                         label = { Text("Indkøb") }
                     )
                     NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = {
-                            selectedTab = 1
-                            ShoppingRepository.saveLastMainSection(LAST_MAIN_SECTION_COOKING)
-                        },
+                        selected = showCooking,
+                        onClick = onShowCooking,
                         icon = {
                             Icon(
                                 imageVector = Icons.Default.Restaurant,
@@ -263,15 +265,17 @@ fun GroceryListsScreen(
             }
         }
     ) { paddingValues ->
-        if (selectedTab == 1) {
-            CookingScreen(
-                viewModel = cookingViewModel,
-                paddingValues = paddingValues,
-                onResetAppBarScroll = {
-                    scrollBehavior.state.heightOffset = 0f
-                    scrollBehavior.state.contentOffset = 0f
-                },
-            )
+        if (showCooking) {
+            sectionState.SaveableStateProvider("cooking") {
+                CookingScreen(
+                    viewModel = cookingViewModel,
+                    paddingValues = paddingValues,
+                    onResetAppBarScroll = {
+                        cookingAppBarState.heightOffset = 0f
+                        cookingAppBarState.contentOffset = 0f
+                    },
+                )
+            }
         } else if (uiState.isLoading) {
             Box(
                 modifier = Modifier
@@ -289,6 +293,7 @@ fun GroceryListsScreen(
             )
         } else {
             LazyColumn(
+                state = groceryListsState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)

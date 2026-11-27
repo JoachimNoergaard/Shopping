@@ -9,11 +9,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -30,6 +36,7 @@ import dk.joachim.shopping.ui.screens.GroceryListsScreen
 import dk.joachim.shopping.ui.screens.OnboardingScreen
 import dk.joachim.shopping.ui.screens.ProfileScreen
 import dk.joachim.shopping.ui.screens.ShopsScreen
+import dk.joachim.shopping.ui.twoFingerSwipe
 import dk.joachim.shopping.ui.theme.ShoppingTheme
 
 class MainActivity : ComponentActivity() {
@@ -94,6 +101,31 @@ private fun ShoppingNavHost() {
 
     val navController = rememberNavController()
     val pendingTimerNav by ShoppingRepository.pendingTimerNavigation.collectAsStateWithLifecycle()
+    var showCooking by rememberSaveable {
+        mutableStateOf(ShoppingRepository.getLastMainSection() == LAST_MAIN_SECTION_COOKING)
+    }
+    var suspendedListId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun openCooking() {
+        showCooking = true
+        ShoppingRepository.saveLastMainSection(LAST_MAIN_SECTION_COOKING)
+    }
+
+    fun openShopping() {
+        showCooking = false
+        val listId = suspendedListId
+        suspendedListId = null
+        if (listId != null && ShoppingRepository.lists.value.any { it.id == listId }) {
+            ShoppingRepository.saveLastMainSection(LAST_MAIN_SECTION_GROCERY_LIST)
+            navController.navigate("list/$listId") {
+                launchSingleTop = true
+                restoreState = true
+            }
+        } else {
+            if (listId != null) navController.clearBackStack("list/$listId")
+            ShoppingRepository.saveLastMainSection(LAST_MAIN_SECTION_GROCERY_HOME)
+        }
+    }
 
     LaunchedEffect(pendingTimerNav) {
         if (pendingTimerNav == null) return@LaunchedEffect
@@ -102,6 +134,7 @@ private fun ShoppingNavHost() {
             return@LaunchedEffect
         }
         val route = navController.currentDestination?.route ?: return@LaunchedEffect
+        openCooking()
         if (route != "lists") {
             if (!navController.popBackStack("lists", false)) {
                 navController.navigate("lists") {
@@ -115,6 +148,7 @@ private fun ShoppingNavHost() {
     LaunchedEffect(Unit) {
         if (!onboardingDone) return@LaunchedEffect
         if (ShoppingRepository.pendingTimerNavigation.value != null) return@LaunchedEffect
+        if (navController.currentDestination?.route != "lists" || showCooking) return@LaunchedEffect
         val section = ShoppingRepository.getLastMainSection()
         val lastListId = ShoppingRepository.getLastListId()?.takeIf { id ->
             ShoppingRepository.lists.value.any { it.id == id }
@@ -151,6 +185,9 @@ private fun ShoppingNavHost() {
         }
         composable("lists") {
             GroceryListsScreen(
+                showCooking = showCooking,
+                onShowShopping = ::openShopping,
+                onShowCooking = ::openCooking,
                 onNavigateToList = { listId ->
                     ShoppingRepository.saveLastListId(listId)
                     ShoppingRepository.saveLastMainSection(LAST_MAIN_SECTION_GROCERY_LIST)
@@ -162,13 +199,25 @@ private fun ShoppingNavHost() {
                 onNavigateToShops = { navController.navigate("shops") }
             )
         }
-        composable("list/{listId}") {
-            GroceryListScreen(
-                onNavigateBack = {
-                    ShoppingRepository.saveLastMainSection(LAST_MAIN_SECTION_GROCERY_HOME)
-                    navController.popBackStack()
+        composable("list/{listId}") { entry ->
+            val listId = requireNotNull(entry.arguments?.getString("listId"))
+            Box(
+                modifier = Modifier.fillMaxSize().twoFingerSwipe(towardLeft = true) {
+                    if (navController.currentBackStackEntry == entry &&
+                        navController.popBackStack("list/$listId", inclusive = true, saveState = true)
+                    ) {
+                        suspendedListId = listId
+                        openCooking()
+                    }
                 }
-            )
+            ) {
+                GroceryListScreen(
+                    onNavigateBack = {
+                        ShoppingRepository.saveLastMainSection(LAST_MAIN_SECTION_GROCERY_HOME)
+                        navController.popBackStack()
+                    }
+                )
+            }
         }
         composable("profile") {
             ProfileScreen(
