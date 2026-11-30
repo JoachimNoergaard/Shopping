@@ -33,7 +33,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -46,9 +45,8 @@ internal fun CalculatorDialog(
     onDismiss: () -> Unit
 ) {
     val title = stringResource(R.string.calculator_title)
-    val operation = calculator.operation
-    val leftOperand = calculator.leftOperand
-    val display = calculator.display
+    val expression = calculator.expression
+    val result = calculator.runningResult
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -94,32 +92,29 @@ internal fun CalculatorDialog(
                     ) {
                         Text(
                             text = when {
-                                leftOperand != null && operation != null ->
-                                    "${leftOperand.replace('.', ',')} ${operation.symbol}"
-                                calculator == CalculatorState() -> stringResource(R.string.calculator_example)
-                                else -> ""
+                                expression.isEmpty() -> stringResource(R.string.calculator_example)
+                                result == null -> stringResource(R.string.calculator_division_by_zero)
+                                else -> result.replace('.', ',')
                             },
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState(), reverseScrolling = true)
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            maxLines = 1,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (result == null) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
-                        if (display == null) {
-                            Text(
-                                text = stringResource(R.string.calculator_division_by_zero),
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = TextAlign.End,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        } else {
-                            Text(
-                                text = display.replace('.', ','),
-                                modifier = Modifier
-                                    .horizontalScroll(rememberScrollState(), reverseScrolling = true)
-                                    .semantics { liveRegion = LiveRegionMode.Polite },
-                                maxLines = 1,
-                                style = MaterialTheme.typography.headlineMedium
-                            )
-                        }
+                        Text(
+                            text = expression.replace('.', ','),
+                            modifier = Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true),
+                            minLines = 1,
+                            maxLines = 1,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
 

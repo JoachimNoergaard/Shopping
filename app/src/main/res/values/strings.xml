@@ -10,7 +10,7 @@
     <string name="close">Luk</string>
     <string name="calculator_title">Lommeregner</string>
     <string name="calculator_open">Åbn lommeregner</string>
-    <string name="calculator_example">Mænge / price</string>
+    <string name="calculator_example">Pris / mængde</string>
     <string name="calculator_clear">Ryd</string>
     <string name="calculator_delete">Slet sidste ciffer</string>
     <string name="calculator_decimal">Decimalkomma</string>

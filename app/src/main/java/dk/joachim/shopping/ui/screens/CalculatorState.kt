@@ -18,44 +18,69 @@ internal enum class CalculatorOperation(val symbol: String) {
     }
 }
 
+internal data class CalculatorTerm(val number: String, val operation: CalculatorOperation) : Serializable
+
 internal data class CalculatorState(
-    val display: String? = "0",
-    val leftOperand: String? = null,
-    val operation: CalculatorOperation? = null,
-    private val enteringNumber: Boolean = true
+    private val terms: List<CalculatorTerm> = emptyList(),
+    private val entry: String = "",
+    private val finished: Boolean = false
 ) : Serializable {
+    val expression: String
+        get() = buildString {
+            for (term in terms) {
+                if (isNotEmpty()) append(' ')
+                append(term.number)
+                append(' ')
+                append(term.operation.symbol)
+            }
+            if (entry.isNotEmpty()) {
+                if (isNotEmpty()) append(' ')
+                append(entry)
+            }
+        }
+
+    // Evaluate from left to right, as when pressing an operator on the keypad.
+    val runningResult: String?
+        get() {
+            var result = (terms.firstOrNull()?.number ?: entry.ifEmpty { "0" }).toBigDecimal()
+            for ((index, term) in terms.withIndex()) {
+                val nextNumber = terms.getOrNull(index + 1)?.number ?: entry
+                if (nextNumber.isEmpty()) break
+                result = term.operation.apply(result, nextNumber.toBigDecimal()) ?: return null
+            }
+            return result.toDisplayString()
+        }
+
     fun enter(key: String): CalculatorState {
-        val current = display?.takeIf { enteringNumber } ?: "0"
+        val state = if (finished) CalculatorState() else this
+        val current = state.entry
         val next = when {
-            key == "." -> if ('.' in current) current else "$current."
+            key == "." -> if ('.' in current) current else "${current.ifEmpty { "0" }}."
             current == "0" -> key
             current.count { it.isDigit() } < MathContext.DECIMAL64.precision -> current + key
             else -> current
         }
-        return copy(display = next, enteringNumber = true)
+        return state.copy(entry = next)
     }
 
     fun delete(): CalculatorState {
-        if (!enteringNumber || display == null) return this
-        return copy(display = display.dropLast(1).ifEmpty { "0" })
+        if (entry.isNotEmpty()) return copy(entry = entry.dropLast(1), finished = false)
+        val lastTerm = terms.lastOrNull() ?: return this
+        return CalculatorState(terms = terms.dropLast(1), entry = lastTerm.number)
     }
 
     fun select(nextOperation: CalculatorOperation): CalculatorState {
-        val value = (if (operation != null && enteringNumber) equalsResult().display else display)
-            ?: return CalculatorState(display = null)
-        val operand = value.toBigDecimal().toDisplayString()
-        return CalculatorState(
-            display = operand,
-            leftOperand = operand,
-            operation = nextOperation,
-            enteringNumber = false
-        )
+        if (entry.isEmpty() && terms.isNotEmpty()) {
+            val replacement = terms.last().copy(operation = nextOperation)
+            return CalculatorState(terms = terms.dropLast(1) + replacement)
+        }
+        if (runningResult == null) return this
+        return CalculatorState(terms = terms + CalculatorTerm(entry.ifEmpty { "0" }, nextOperation))
     }
 
     fun equalsResult(): CalculatorState {
-        if (!enteringNumber || operation == null || leftOperand == null || display == null) return this
-        val result = operation.apply(leftOperand.toBigDecimal(), display.toBigDecimal())
-        return CalculatorState(display = result?.toDisplayString(), enteringNumber = false)
+        if (terms.isEmpty() || entry.isEmpty()) return this
+        return copy(finished = true)
     }
 }
 
