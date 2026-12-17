@@ -666,6 +666,17 @@ class CookingViewModel : ViewModel() {
         }
     }
 
+    fun resetRecipeSteps() {
+        val viewer = _extra.value
+        val recipeId = viewer.viewingRecipe?.id ?: return
+        val planId = viewer.viewingMenuPlanId
+        if (planId != null) {
+            repository.clearMenuPlanRecipeProgress(planId, recipeId)
+        } else {
+            repository.clearStandaloneRecipeProgress(recipeId)
+        }
+    }
+
     fun startEditingFromViewer() {
         val recipe = _extra.value.viewingRecipe ?: return
         _extra.update {

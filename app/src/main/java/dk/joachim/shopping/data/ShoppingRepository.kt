@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -107,6 +109,7 @@ object ShoppingRepository {
 
     private val _menuPlans = MutableStateFlow<List<MenuPlan>>(emptyList())
     val menuPlans: StateFlow<List<MenuPlan>> = _menuPlans.asStateFlow()
+    private val menuPlanProgressPushMutex = Mutex()
 
     private val _recipes = MutableStateFlow<List<Recipe>>(emptyList())
     val recipes: StateFlow<List<Recipe>> = _recipes.asStateFlow()
@@ -413,16 +416,37 @@ object ShoppingRepository {
 
     fun toggleStepCompletion(planId: String, recipeId: String, sectionIndex: Int, stepIndex: Int) {
         val step = CompletedStep(sectionIndex, stepIndex)
-        val updated = _menuPlans.value.map { plan ->
-            if (plan.id != planId) return@map plan
-            val steps = plan.recipeProgress[recipeId].orEmpty().toMutableList()
-            if (steps.contains(step)) steps.remove(step) else steps.add(step)
-            plan.copy(recipeProgress = plan.recipeProgress + (recipeId to steps))
+        updateMenuPlanRecipeProgress(planId, recipeId) { steps ->
+            if (step in steps) steps - step else steps + step
         }
+    }
+
+    fun clearMenuPlanRecipeProgress(planId: String, recipeId: String) {
+        updateMenuPlanRecipeProgress(planId, recipeId) { emptyList() }
+    }
+
+    private fun updateMenuPlanRecipeProgress(
+        planId: String,
+        recipeId: String,
+        updateSteps: (List<CompletedStep>) -> List<CompletedStep>,
+    ) {
+        val plans = _menuPlans.value
+        val plan = plans.firstOrNull { it.id == planId } ?: return
+        val currentSteps = plan.recipeProgress[recipeId].orEmpty()
+        val steps = updateSteps(currentSteps)
+        if (steps == currentSteps) return
+
+        val progress = if (steps.isEmpty()) plan.recipeProgress - recipeId
+        else plan.recipeProgress + (recipeId to steps)
+        val updated = plans.map { if (it.id == planId) it.copy(recipeProgress = progress) else it }
         _menuPlans.value = updated
         saveMenuPlans(updated)
+
         scope.launch {
-            updated.firstOrNull { it.id == planId }?.let { RemoteDataSource.upsertMenuPlan(it) }
+            menuPlanProgressPushMutex.withLock {
+                // Use the latest state so a queued check cannot overwrite a reset.
+                _menuPlans.value.firstOrNull { it.id == planId }?.let { RemoteDataSource.upsertMenuPlan(it) }
+            }
         }
     }
 
