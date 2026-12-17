@@ -11,6 +11,7 @@
     <string name="calculator_title">Lommeregner</string>
     <string name="calculator_open">Åbn lommeregner</string>
     <string name="calculator_example">Pris / mængde</string>
+    <string name="calculator_sum">Sum: %1$s</string>
     <string name="calculator_clear">Ryd</string>
     <string name="calculator_delete">Slet sidste ciffer</string>
     <string name="calculator_decimal">Decimalkomma</string>

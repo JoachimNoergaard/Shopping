@@ -3,6 +3,7 @@ package dk.joachim.shopping.ui.screens
 import java.io.Serializable
 import java.math.BigDecimal
 import java.math.MathContext
+import java.math.RoundingMode
 
 internal enum class CalculatorOperation(val symbol: String) {
     ADD("+"),
@@ -85,7 +86,8 @@ internal data class CalculatorState(
 }
 
 private fun BigDecimal.toDisplayString(): String {
-    val normalized = stripTrailingZeros()
+    val rounded = if (scale() > 2) setScale(2, RoundingMode.HALF_UP) else this
+    val normalized = rounded.stripTrailingZeros()
     val integerDigits = (normalized.precision().toLong() - normalized.scale()).coerceAtLeast(1)
     val fractionalDigits = normalized.scale().coerceAtLeast(0)
     return if (integerDigits + fractionalDigits <= 18) {

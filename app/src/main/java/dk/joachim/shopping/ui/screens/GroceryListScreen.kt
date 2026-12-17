@@ -12,6 +12,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -84,11 +88,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
@@ -97,20 +103,25 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.toColorInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -127,7 +138,10 @@ import dk.joachim.shopping.data.isFutureWeekday
 import dk.joachim.shopping.data.weekdayNameToNextDate
 import dk.joachim.shopping.data.toShopIds
 import dk.joachim.shopping.data.toShopSelection
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** Item is in the Andet bucket: real “Andet” category or unknown category id (shown as Andet). */
 private fun itemIsInAndetBucketForEditing(item: GroceryItem, userCategories: List<UserCategory>): Boolean {
@@ -671,7 +685,7 @@ private fun GroceryItemCard(
 
     LaunchedEffect(interactionTick) {
         if (showQuantityControls) {
-            kotlinx.coroutines.delay(2_000)
+            delay(2_000)
             showQuantityControls = false
         }
     }
@@ -722,15 +736,45 @@ private fun GroceryItemCard(
             Checkbox(checked = item.isChecked, onCheckedChange = { onToggle() })
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (item.quantity == "1") item.name else "${item.name} x ${item.quantity}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (item.isChecked) FontWeight.Normal else FontWeight.Medium,
-                    textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
+                val textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = item.name,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (item.isChecked) FontWeight.Normal else FontWeight.Medium,
+                        textDecoration = textDecoration,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (item.quantity != "1") {
+                        Box(
+                            modifier = Modifier
+                                .widthIn(min = 24.dp, max = 96.dp)
+                                .heightIn(min = 24.dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f * contentAlpha),
+                                    shape = RoundedCornerShape(6.dp),
+                                )
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = item.quantity,
+                                style = MaterialTheme.typography.labelMedium,
+                                textDecoration = textDecoration,
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1367,21 +1411,17 @@ private fun AddGroceryItemDialog(
 ) {
     var categoryExpanded by remember { mutableStateOf(false) }
     var suggestionsExpanded by remember { mutableStateOf(false) }
+    var suggestionDelay by remember { mutableStateOf<Job?>(null) }
+    var nameFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(name, selection = TextRange(name.length)))
+    }
+    val coroutineScope = rememberCoroutineScope()
     var showCloseInsteadOfAdd by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
 
-    // Initial open: focus name + keyboard. After each successful add: show Luk, clear focus.
-    LaunchedEffect(itemAddedCount) {
-        if (itemAddedCount == 0) {
-            focusRequester.requestFocus()
-            keyboardController?.show()
-        } else {
-            showCloseInsteadOfAdd = true
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
-        }
+    fun cancelSuggestionDelay() {
+        suggestionDelay?.cancel()
+        suggestionDelay = null
     }
 
     // Catalog items matching the typed name are shown first.
@@ -1412,9 +1452,23 @@ private fun AddGroceryItemDialog(
             (catalogMatches + listMatches).take(6)
         }
     }
+    val showSuggestions = suggestionsExpanded && suggestionDelay == null && suggestions.isNotEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnClickOutside = false),
+        modifier = Modifier.composed {
+            val focusManager = LocalFocusManager.current
+            pointerInput(focusManager) {
+                awaitEachGesture {
+                    // Let text fields, buttons, and scrolling handle the gesture first.
+                    awaitFirstDown(pass = PointerEventPass.Final)
+                    if (waitForUpOrCancellation(pass = PointerEventPass.Final) != null) {
+                        focusManager.clearFocus()
+                    }
+                }
+            }
+        },
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1442,6 +1496,26 @@ private fun AddGroceryItemDialog(
             }
         },
         text = {
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
+
+            // Focus the name on open. Clear it after a successful add.
+            LaunchedEffect(itemAddedCount) {
+                if (itemAddedCount == 0) {
+                    focusRequester.requestFocus()
+                    keyboardController?.show()
+                } else {
+                    showCloseInsteadOfAdd = true
+                    if (nameFieldValue.text != name) {
+                        nameFieldValue = TextFieldValue(name, selection = TextRange(name.length))
+                    }
+                    suggestionsExpanded = false
+                    cancelSuggestionDelay()
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                }
+            }
+
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
@@ -1449,20 +1523,41 @@ private fun AddGroceryItemDialog(
 
                 // ── Name field with autocomplete ──────────────────────────
                 ExposedDropdownMenuBox(
-                    expanded = suggestionsExpanded && suggestions.isNotEmpty(),
-                    onExpandedChange = { suggestionsExpanded = it }
+                    expanded = showSuggestions,
+                    onExpandedChange = { expanded ->
+                        suggestionsExpanded = expanded
+                        if (!expanded) cancelSuggestionDelay()
+                    }
                 ) {
                     OutlinedTextField(
-                        value = name,
-                        onValueChange = {
-                            showCloseInsteadOfAdd = false
-                            onNameChange(it)
-                            suggestionsExpanded = true
+                        value = nameFieldValue,
+                        onValueChange = { updatedValue ->
+                            val previousName = nameFieldValue.text
+                            nameFieldValue = updatedValue
+                            val updatedName = updatedValue.text
+                            if (updatedName != previousName) {
+                                showCloseInsteadOfAdd = false
+                                cancelSuggestionDelay()
+                                if (updatedName.isNotBlank() && updatedName.length < previousName.length) {
+                                    suggestionDelay = coroutineScope.launch {
+                                        delay(500)
+                                        suggestionDelay = null
+                                    }
+                                }
+                                suggestionsExpanded = updatedName.isNotBlank()
+                                onNameChange(updatedName)
+                            }
                         },
                         label = { Text(stringResource(R.string.name)) },
                         trailingIcon = {
                             if (name.isNotEmpty()) {
-                                IconButton(onClick = { onNameChange("") }) {
+                                IconButton(onClick = {
+                                    suggestionsExpanded = false
+                                    cancelSuggestionDelay()
+                                    focusManager.clearFocus()
+                                    nameFieldValue = TextFieldValue()
+                                    onNameChange("")
+                                }) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Clear name"
@@ -1477,11 +1572,16 @@ private fun AddGroceryItemDialog(
                             .menuAnchor()
                             .focusRequester(focusRequester)
                             .onFocusChanged {
-                                if (it.isFocused) showCloseInsteadOfAdd = false
+                                if (it.isFocused) {
+                                    showCloseInsteadOfAdd = false
+                                } else {
+                                    suggestionsExpanded = false
+                                    cancelSuggestionDelay()
+                                }
                             }
                     )
                     ExposedDropdownMenu(
-                        expanded = suggestionsExpanded && suggestions.isNotEmpty(),
+                        expanded = showSuggestions,
                         onDismissRequest = { suggestionsExpanded = false }
                     ) {
                         suggestions.forEach { suggestion ->
@@ -1505,6 +1605,10 @@ private fun AddGroceryItemDialog(
                                     }
                                 },
                                 onClick = {
+                                    nameFieldValue = TextFieldValue(
+                                        text = suggestion.name,
+                                        selection = TextRange(suggestion.name.length),
+                                    )
                                     if (suggestion.fromCatalog) {
                                         onFillFromCatalogSuggestion(suggestion.source as CatalogItem)
                                     } else {
@@ -1528,7 +1632,10 @@ private fun AddGroceryItemDialog(
                     label = { Text(stringResource(R.string.quantity)) },
                     leadingIcon = {
                         IconButton(
-                            onClick = { onQuantityChange((qty - 1).coerceAtLeast(1).toString()) },
+                            onClick = {
+                                focusManager.clearFocus()
+                                onQuantityChange((qty - 1).coerceAtLeast(1).toString())
+                            },
                             enabled = qty > 1
                         ) {
                             Icon(
@@ -1539,7 +1646,10 @@ private fun AddGroceryItemDialog(
                         }
                     },
                     trailingIcon = {
-                        IconButton(onClick = { onQuantityChange((qty + 1).toString()) }) {
+                        IconButton(onClick = {
+                            focusManager.clearFocus()
+                            onQuantityChange((qty + 1).toString())
+                        }) {
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = "Increase quantity",
@@ -1657,6 +1767,7 @@ private fun AddGroceryItemDialog(
                                     else MaterialTheme.colorScheme.surfaceVariant
                                 )
                                 .clickable {
+                                    focusManager.clearFocus()
                                     onWeekdayChange(
                                         if (selected) null else weekdayNameToNextDate(day)
                                     )

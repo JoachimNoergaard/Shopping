@@ -94,7 +94,7 @@ internal fun CalculatorDialog(
                             text = when {
                                 expression.isEmpty() -> stringResource(R.string.calculator_example)
                                 result == null -> stringResource(R.string.calculator_division_by_zero)
-                                else -> result.replace('.', ',')
+                                else -> stringResource(R.string.calculator_sum, result.replace('.', ','))
                             },
                             modifier = Modifier
                                 .horizontalScroll(rememberScrollState(), reverseScrolling = true)

@@ -134,6 +134,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import dk.joachim.shopping.data.IngredientSection
@@ -3649,6 +3650,7 @@ private fun AddMenuPlanDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text("Ny madplan") },
         text = {
             OutlinedTextField(
@@ -3684,6 +3686,7 @@ private fun AddRecipeDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text("Ny opskrift") },
         text = {
             Column(
@@ -3743,6 +3746,7 @@ private fun ImportRecipeDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text("Importér opskrift") },
         text = {
             Column(
