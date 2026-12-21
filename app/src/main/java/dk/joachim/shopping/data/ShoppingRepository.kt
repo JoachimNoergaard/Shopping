@@ -829,7 +829,10 @@ object ShoppingRepository {
 
     suspend fun loadShops() {
         val profileId = getOrCreateProfileId()
-        val remote = RemoteDataSource.getShops(profileId) ?: return
+        val remote = RemoteDataSource.getShops(profileId) ?: run {
+            delay(1_000L)
+            RemoteDataSource.getShops(profileId) ?: return
+        }
         _shops.value = remote
     }
 

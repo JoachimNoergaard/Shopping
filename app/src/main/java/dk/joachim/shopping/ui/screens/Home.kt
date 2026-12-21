@@ -4,7 +4,6 @@ import dk.joachim.shopping.ui.theme.AppTheme
 import dk.joachim.shopping.ui.theme.LocalTheme
 import dk.joachim.shopping.ui.theme.SeasonalBackground
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -407,6 +406,7 @@ private fun ListCard(
     )
 
     Card(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -420,11 +420,7 @@ private fun ListCard(
                 .padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onClick)
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = list.name,
                     style = MaterialTheme.typography.titleMedium,
