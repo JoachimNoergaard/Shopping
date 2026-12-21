@@ -10,7 +10,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -67,23 +72,29 @@ internal fun SeasonalFlightHost(theme: AppTheme, content: @Composable () -> Unit
     val flight = target.flight
     val entryHeights = remember { listOf(.20f, .32f, .44f, .56f, .68f) }
     var entryHeight by remember(theme) { mutableFloatStateOf(0f) }
+    var snowballNumber by remember(theme) { mutableIntStateOf(0) }
     var path by remember(theme) { mutableStateOf<FlightPath?>(null) }
-    val scope = rememberCoroutineScope()
-    fun fly() {
+    val tapsToFly = remember(target) { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    fun CoroutineScope.fly() {
         if (flight.isRunning) return
-        scope.launch {
+        launch {
             entryHeight = entryHeights.filterNot { it == entryHeight }.random()
             path = FlightPath.entries.filterNot { it == path }.random()
+            if (theme == AppTheme.Winter) snowballNumber++
             flight.snapTo(0f)
-            flight.animateTo(1f, tween(4000, easing = LinearEasing))
+            flight.animateTo(1f, tween(theme.flightDurationMs, easing = LinearEasing))
         }
     }
 
     if (enabled) {
-        LaunchedEffect(target) {
-            while (true) {
-                delay(120_000L)
-                fly()
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(target, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch { tapsToFly.collect { fly() } }
+                while (true) {
+                    delay(120_000L)
+                    fly()
+                }
             }
         }
     }
@@ -93,13 +104,17 @@ internal fun SeasonalFlightHost(theme: AppTheme, content: @Composable () -> Unit
             val down = awaitFirstDown(pass = PointerEventPass.Final)
             if (down.position in target.bounds) {
                 val up = waitForUpOrCancellation(pass = PointerEventPass.Final)
-                if (up != null && up.position in target.bounds) fly()
+                if (up != null && up.position in target.bounds) tapsToFly.tryEmit(Unit)
             }
         }
     }
     Box(Modifier.fillMaxSize().then(taps)) {
         CompositionLocalProvider(LocalSeasonalTarget provides target, content = content)
         if (enabled && flight.isRunning) {
+            if (theme == AppTheme.Winter) {
+                SnowballFlight(flight.asState(), entryHeight, mirrored = snowballNumber % 2 == 0)
+                return@Box
+            }
             val birds = if (theme == AppTheme.Spring) {
                 listOf(
                     flightFrames(
@@ -119,13 +134,14 @@ internal fun SeasonalFlightHost(theme: AppTheme, content: @Composable () -> Unit
                     ),
                 )
             } else emptyList()
-            val sleighFrames = if (theme == AppTheme.Christmas) {
-                flightFrames(
+            val winterFrames = when (theme) {
+                AppTheme.Christmas -> flightFrames(
                     R.drawable.santa_sleigh_frame_1,
                     R.drawable.santa_sleigh_frame_2,
                     R.drawable.santa_sleigh_frame_3,
                 )
-            } else null
+                AppTheme.Standard, AppTheme.Spring, AppTheme.Winter -> null
+            }
             Canvas(Modifier.matchParentSize().systemBarsPadding()) {
                 val t = flight.value
                 val altitude = entryHeight + (path ?: FlightPath.Arch).offset(t)
@@ -151,20 +167,23 @@ internal fun SeasonalFlightHost(theme: AppTheme, content: @Composable () -> Unit
                         val dy = bird.height * (.5f + index * 3f + .4f * sin(phase * 1.3f))
                         translate(x + dx, y + dy) { with(painter) { draw(bird) } }
                     }
-                } else if (sleighFrames != null) {
-                    val sleigh = sleighFrames.frameAt(t * BIRD_CYCLES / 4f)
-                    val intrinsic = sleigh.intrinsicSize
+                } else if (winterFrames != null) {
+                    val frame = winterFrames.frameAt(t * BIRD_CYCLES / 4f)
+                    val intrinsic = frame.intrinsicSize
                     val aspect = intrinsic.width / intrinsic.height
                     val width = minOf(size.width * .58f, intrinsic.width, size.height * .6f)
                     val height = width / aspect
                     val x = (size.width + width) * t - width
                     val y = (size.height - height) * altitude
-                    translate(x, y) { with(sleigh) { draw(Size(width, height)) } }
+                    translate(x, y) { with(frame) { draw(Size(width, height)) } }
                 }
             }
         }
     }
 }
+
+private val AppTheme.flightDurationMs: Int
+    get() = if (this == AppTheme.Winter) SNOWBALL_DURATION_MS else 4000
 
 private const val BIRD_CYCLES = 13
 
@@ -183,6 +202,7 @@ internal fun SeasonalBackground(padding: PaddingValues, hasFab: Boolean = false)
     if (LocalTheme.current == AppTheme.Standard) return
     val spring = LocalTheme.current == AppTheme.Spring
     val dark = isSystemInDarkTheme()
+    val waveCycles = LocalTheme.current.flightDurationMs * .6f / 1000f
     val wave = if (spring) null else flightFrames(
         R.drawable.snowman_wave_1,
         R.drawable.snowman_wave_2,
@@ -237,7 +257,7 @@ internal fun SeasonalBackground(padding: PaddingValues, hasFab: Boolean = false)
         val height = minOf(100.dp.toPx(), h * .25f, w * .27f)
         val decoration = if (wave != null && target.flight.isRunning) {
             // Start at the resting pose and wave at 0.6 cycles per second.
-            wave.frameAt(target.flight.value * 2.4f + .25f)
+            wave.frameAt(target.flight.value * waveCycles + .25f)
         } else resting
         val width = height * decoration.intrinsicSize.width / decoration.intrinsicSize.height
         val inset = if (hasFab) 82.dp else 16.dp

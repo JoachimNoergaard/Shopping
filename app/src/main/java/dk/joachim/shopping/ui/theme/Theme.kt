@@ -8,7 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 
-enum class AppTheme(val label: String) { Standard("Standard"), Spring("Forår"), Christmas("Jul") }
+enum class AppTheme(val label: String) {
+    Standard("Standard"), Spring("Forår"), Christmas("Jul"), Winter("Vinter");
+
+    val hasSnow get() = this == Christmas || this == Winter
+}
 
 internal val LocalTheme = compositionLocalOf { AppTheme.Standard }
 
@@ -63,9 +67,9 @@ fun ShoppingTheme(
     val colorScheme = when (theme) {
         AppTheme.Standard -> if (darkTheme) DarkColorScheme else LightColorScheme
         AppTheme.Spring -> if (darkTheme) SpringDark else SpringLight
-        AppTheme.Christmas -> if (darkTheme) ChristmasDark else ChristmasLight
+        AppTheme.Christmas, AppTheme.Winter -> if (darkTheme) ChristmasDark else ChristmasLight
     }
-    val depth = if (theme == AppTheme.Christmas) rememberSnowDepth() else LocalSnowDepth.current
+    val depth = if (theme.hasSnow) rememberSnowDepth() else LocalSnowDepth.current
     CompositionLocalProvider(LocalTheme provides theme, LocalSnowDepth provides depth) {
         MaterialTheme(colorScheme = colorScheme, typography = Typography) {
             SeasonalFlightHost(theme = theme, content = content)
