@@ -1,5 +1,6 @@
 package dk.joachim.shopping.ui.screens
 
+import dk.joachim.shopping.ui.theme.SeasonalBackground
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -109,6 +110,7 @@ fun ShopsScreen(
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
+        SeasonalBackground(padding, hasFab = true)
         when {
             uiState.isLoading -> Box(
                 modifier = Modifier.fillMaxSize().padding(padding),

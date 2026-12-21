@@ -56,6 +56,7 @@ data class CookingUiState(
     val pendingDeleteRecipe: Recipe? = null,
     val pendingRemoveRecipeFromPlan: PendingRemoveRecipeFromPlan? = null,
     val expandedPlanId: String? = null,
+    val lastCookingVisit: String? = null,
     val viewingRecipe: Recipe? = null,
     val viewingMenuPlanId: String? = null,
     val completedSteps: List<CompletedStep> = emptyList(),
@@ -123,6 +124,7 @@ class CookingViewModel : ViewModel() {
         val pendingDeleteRecipe: Recipe? = null,
         val pendingRemoveRecipeFromPlan: PendingRemoveRecipeFromPlan? = null,
         val expandedPlanId: String? = null,
+        val lastCookingVisit: String? = null,
         val viewingRecipe: Recipe? = null,
         val viewingMenuPlanId: String? = null,
         val editingRecipe: Recipe? = null,
@@ -138,7 +140,18 @@ class CookingViewModel : ViewModel() {
         val recipeViewerBackStack: List<RecipeViewerFrame> = emptyList(),
     )
 
-    private val _extra = MutableStateFlow(ExtraState())
+    private val _extra = MutableStateFlow(
+        ExtraState(
+            lastCookingVisit = repository.getLastCookingVisit()
+                ?: repository.getLastExpandedMenuPlanId()?.let(::planKey),
+        )
+    )
+
+    private fun recordVisit(key: String) {
+        repository.saveLastCookingVisit(key)
+        _extra.update { it.copy(lastCookingVisit = key) }
+    }
+
     private val _clearRecipeSearchFocus = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val clearRecipeSearchFocus = _clearRecipeSearchFocus.asSharedFlow()
     private val _userCategories = MutableStateFlow<List<UserCategory>>(emptyList())
@@ -195,6 +208,7 @@ class CookingViewModel : ViewModel() {
             pendingDeleteRecipe = extra.pendingDeleteRecipe,
             pendingRemoveRecipeFromPlan = extra.pendingRemoveRecipeFromPlan,
             expandedPlanId = extra.expandedPlanId,
+            lastCookingVisit = extra.lastCookingVisit,
             viewingRecipe = extra.viewingRecipe?.let { viewing ->
                 recipes.firstOrNull { it.id == viewing.id } ?: viewing
             },
@@ -538,6 +552,10 @@ class CookingViewModel : ViewModel() {
     // ── Recipe viewing ─────────────────────────────────────────────────────────
 
     fun openRecipeViewer(recipe: Recipe, menuPlanId: String? = null) {
+        when {
+            menuPlanId != null -> recordVisit(planKey(menuPlanId))
+            recipe.isPinned -> recordVisit(pinnedKey(recipe.id))
+        }
         _extra.update {
             it.copy(
                 viewingRecipe = recipe,
@@ -943,6 +961,7 @@ class CookingViewModel : ViewModel() {
             )
         }
         _clearRecipeSearchFocus.tryEmit(Unit)
+        recordVisit(planKey(planId))
         repository.saveLastExpandedMenuPlanId(planId)
     }
 
@@ -974,6 +993,7 @@ class CookingViewModel : ViewModel() {
         repository.updateMenuPlan(planId, name, servings = servings)
 
     fun togglePlanExpanded(planId: String) {
+        if (_extra.value.expandedPlanId != planId) recordVisit(planKey(planId))
         _extra.update {
             val next = if (it.expandedPlanId == planId) null else planId
             repository.saveLastExpandedMenuPlanId(next)
@@ -1058,3 +1078,7 @@ private fun parseInstructions(text: String): List<InstructionSection> {
     }
     return sections
 }
+
+
+internal fun planKey(id: String) = "plan_$id"
+internal fun pinnedKey(id: String) = "pinned_$id"

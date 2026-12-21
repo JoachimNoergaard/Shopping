@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dk.joachim.shopping.data.CatalogItem
 import dk.joachim.shopping.data.GroceryItem
+import dk.joachim.shopping.data.forShop
 import dk.joachim.shopping.data.GroceryList
 import dk.joachim.shopping.data.Shop
 import dk.joachim.shopping.data.ShoppingRepository
@@ -181,8 +182,8 @@ class GroceryListViewModel(savedStateHandle: SavedStateHandle) : ViewModel() {
         }
     }
 
-    fun deleteCheckedItems() {
-        val checkedIds = uiState.value.list?.items
+    fun deleteCheckedItems(shopId: String?) {
+        val checkedIds = uiState.value.list?.items?.forShop(shopId)
             ?.filter { it.isChecked }
             ?.map { it.id }
             ?: return

@@ -1,5 +1,6 @@
 package dk.joachim.shopping.ui.screens
 
+import dk.joachim.shopping.ui.theme.SeasonalBackground
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,6 +88,7 @@ fun CategoriesScreen(
             }
         }
     ) { padding ->
+        SeasonalBackground(padding, hasFab = true)
         if (uiState.isLoading) {
             Box(
                 modifier = Modifier.fillMaxSize().padding(padding),

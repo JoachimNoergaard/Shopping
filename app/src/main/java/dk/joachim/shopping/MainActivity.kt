@@ -37,6 +37,7 @@ import dk.joachim.shopping.ui.screens.OnboardingScreen
 import dk.joachim.shopping.ui.screens.ProfileScreen
 import dk.joachim.shopping.ui.screens.ShopsScreen
 import dk.joachim.shopping.ui.twoFingerSwipe
+import dk.joachim.shopping.ui.theme.AppTheme
 import dk.joachim.shopping.ui.theme.ShoppingTheme
 
 class MainActivity : ComponentActivity() {
@@ -63,9 +64,17 @@ class MainActivity : ComponentActivity() {
             }
         }
         enableEdgeToEdge()
+        val appearance = getSharedPreferences("appearance", MODE_PRIVATE)
         setContent {
-            ShoppingTheme {
-                ShoppingNavHost()
+            var theme by remember {
+                val saved = appearance.getString("theme", null)
+                mutableStateOf(AppTheme.entries.firstOrNull { it.name == saved } ?: AppTheme.Standard)
+            }
+            ShoppingTheme(theme = theme) {
+                ShoppingNavHost { selected ->
+                    theme = selected
+                    appearance.edit().putString("theme", selected.name).apply()
+                }
             }
         }
     }
@@ -96,7 +105,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ShoppingNavHost() {
+private fun ShoppingNavHost(onThemeChange: (AppTheme) -> Unit) {
     val onboardingDone = remember { ShoppingRepository.isOnboardingDone() }
 
     val navController = rememberNavController()
@@ -221,6 +230,7 @@ private fun ShoppingNavHost() {
         }
         composable("profile") {
             ProfileScreen(
+                onThemeChange = onThemeChange,
                 onNavigateBack = { navController.popBackStack() },
                 onLogout = {
                     navController.navigate("onboarding") {

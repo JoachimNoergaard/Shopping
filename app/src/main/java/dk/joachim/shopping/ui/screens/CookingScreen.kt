@@ -1,5 +1,6 @@
 package dk.joachim.shopping.ui.screens
 
+import dk.joachim.shopping.ui.theme.SeasonalBackground
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -325,11 +326,8 @@ fun CookingScreen(
                 base.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             }
         }
-        val overviewItems = remember(uiState.pinnedRecipes, uiState.menuPlans) {
-            buildList {
-                uiState.pinnedRecipes.forEach { add(CookingOverviewItem.PinnedRecipe(it)) }
-                uiState.menuPlans.forEach { add(CookingOverviewItem.Plan(it)) }
-            }
+        val overviewItems = remember(uiState.pinnedRecipes, uiState.menuPlans, uiState.lastCookingVisit) {
+            cookingOverview(uiState.pinnedRecipes, uiState.menuPlans, uiState.lastCookingVisit)
         }
 
         Column(
@@ -342,6 +340,11 @@ fun CookingScreen(
 
             val focusManager = LocalFocusManager.current
             val listState = rememberLazyListState()
+            LaunchedEffect(uiState.lastCookingVisit, showRecipeSearchList, uiState.isLoading) {
+                if (!uiState.isLoading && !showRecipeSearchList && uiState.lastCookingVisit != null) {
+                    listState.scrollToItem(0)
+                }
+            }
             val coroutineScope = rememberCoroutineScope()
             LaunchedEffect(Unit) {
                 viewModel.clearRecipeSearchFocus.collect {
@@ -459,12 +462,7 @@ fun CookingScreen(
                     } else if (overviewItems.isNotEmpty()) {
                         itemsIndexed(
                             overviewItems,
-                            key = { _, item ->
-                                when (item) {
-                                    is CookingOverviewItem.Plan -> "plan_${item.plan.id}"
-                                    is CookingOverviewItem.PinnedRecipe -> "pinned_${item.recipe.id}"
-                                }
-                            },
+                            key = { _, item -> item.key },
                         ) { index, item ->
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 if (index > 0) {
@@ -858,6 +856,7 @@ private fun RecipeEditorScreen(
             )
         }
     ) { innerPadding ->
+        SeasonalBackground(innerPadding)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1329,6 +1328,7 @@ private fun RecipeDetailScreen(
             )
         }
     ) { innerPadding ->
+        SeasonalBackground(innerPadding)
         val context = LocalContext.current
         // Path is stable per recipe id; do not cache `exists()` — that would stay false if the file
         // appears later (e.g. after sync) while the viewer stays open.
@@ -3828,7 +3828,18 @@ private fun ImportRecipeDialog(
     )
 }
 
-private sealed class CookingOverviewItem {
-    data class Plan(val plan: MenuPlan) : CookingOverviewItem()
-    data class PinnedRecipe(val recipe: Recipe) : CookingOverviewItem()
+internal sealed class CookingOverviewItem(val key: String) {
+    data class Plan(val plan: MenuPlan) : CookingOverviewItem(planKey(plan.id))
+    data class PinnedRecipe(val recipe: Recipe) : CookingOverviewItem(pinnedKey(recipe.id))
+}
+
+internal fun cookingOverview(
+    pinnedRecipes: List<Recipe>,
+    plans: List<MenuPlan>,
+    lastVisit: String?,
+): List<CookingOverviewItem> = buildList {
+    pinnedRecipes.forEach { add(CookingOverviewItem.PinnedRecipe(it)) }
+    plans.forEach { add(CookingOverviewItem.Plan(it)) }
+    val index = indexOfFirst { it.key == lastVisit }
+    if (index > 0) add(0, removeAt(index))
 }

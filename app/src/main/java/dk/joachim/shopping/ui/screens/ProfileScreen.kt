@@ -1,5 +1,16 @@
 package dk.joachim.shopping.ui.screens
 
+import dk.joachim.shopping.ui.theme.SeasonalBackground
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.semantics.Role
+import dk.joachim.shopping.ui.theme.AppTheme
+import dk.joachim.shopping.ui.theme.LocalTheme
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
@@ -57,6 +69,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
+    onThemeChange: (AppTheme) -> Unit,
     viewModel: ProfileViewModel = viewModel(),
     onNavigateBack: () -> Unit,
     onLogout: () -> Unit = {},
@@ -107,8 +120,23 @@ fun ProfileScreen(
                 )
             )
         },
+        bottomBar = {
+            if (!uiState.isLoading) {
+                OutlinedButton(
+                    onClick = { showLogoutConfirmation = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text("Log ud")
+                }
+            }
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
+        SeasonalBackground(padding)
         if (uiState.isLoading) {
             Box(
                 modifier = Modifier.fillMaxSize().padding(padding),
@@ -121,6 +149,7 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -207,16 +236,39 @@ fun ProfileScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider()
                 Spacer(modifier = Modifier.height(8.dp))
+                ThemePicker(onThemeChange)
 
-                OutlinedButton(
-                    onClick = { showLogoutConfirmation = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text("Log ud")
+                if (LocalTheme.current != AppTheme.Standard) Spacer(Modifier.height(132.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemePicker(onThemeChange: (AppTheme) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = LocalTheme.current
+    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+        Text("Tema", modifier = Modifier.weight(1f))
+        Text(current.label)
+    }
+    if (open) {
+        ModalBottomSheet(onDismissRequest = { open = false }) {
+            Text("Vælg tema", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
+            Column(Modifier.selectableGroup()) {
+                AppTheme.entries.forEach { theme ->
+                    val selected = current == theme
+                    ListItem(
+                        headlineContent = { Text(theme.label) },
+                        trailingContent = { RadioButton(selected = selected, onClick = null) },
+                        modifier = Modifier.selectable(selected, role = Role.RadioButton) {
+                            open = false
+                            onThemeChange(theme)
+                        },
+                    )
                 }
             }
         }

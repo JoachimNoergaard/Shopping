@@ -1,5 +1,8 @@
 package dk.joachim.shopping.ui.screens
 
+import dk.joachim.shopping.ui.theme.AppTheme
+import dk.joachim.shopping.ui.theme.LocalTheme
+import dk.joachim.shopping.ui.theme.SeasonalBackground
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -158,7 +161,7 @@ fun GroceryListsScreen(
                             text = if (showCooking) "CookingShark"
                                 else stringResource(R.string.app_name),
                             fontWeight = FontWeight.Bold,
-                            color = if (isSystemInDarkTheme()) Color.White else Color(LOGO_COLOR)
+                            color = logoColor()
                         )
                     },
                     navigationIcon = {
@@ -166,7 +169,7 @@ fun GroceryListsScreen(
                             painter = painterResource(R.drawable.ic_shark_shopper),
                             contentDescription = null,
                             colorFilter = ColorFilter.tint(
-                                color = if (isSystemInDarkTheme()) Color.White else Color(LOGO_COLOR),
+                                color = logoColor(),
                                 blendMode = BlendMode.SrcIn,
                             ),
                             modifier = Modifier
@@ -265,6 +268,7 @@ fun GroceryListsScreen(
             }
         }
     ) { paddingValues ->
+        if (!isRecipeFullScreen || !showCooking) SeasonalBackground(paddingValues, hasFab = !showCooking)
         if (showCooking) {
             sectionState.SaveableStateProvider("cooking") {
                 CookingScreen(
@@ -471,7 +475,7 @@ private fun EmptyListsState(modifier: Modifier = Modifier) {
         Icon(
             painter = painterResource(R.drawable.ic_shark_shopper),
             contentDescription = null,
-            tint = if (isSystemInDarkTheme()) Color.White else Color(LOGO_COLOR),
+            tint = logoColor(),
             modifier = Modifier.size(160.dp)
         )
         Spacer(modifier = Modifier.height(16.dp))
@@ -661,3 +665,10 @@ private fun AddListDialog(
 }
 
 const val LOGO_COLOR = 0xFF461264
+
+@Composable
+private fun logoColor(): Color = when {
+    LocalTheme.current != AppTheme.Standard -> MaterialTheme.colorScheme.primary
+    isSystemInDarkTheme() -> Color.White
+    else -> Color(LOGO_COLOR)
+}

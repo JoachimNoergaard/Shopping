@@ -37,6 +37,7 @@ private const val KEY_ONBOARDING_DONE = "onboarding_done"
 private const val KEY_CATEGORIES = "categories"
 private const val KEY_PENDING_MUTATIONS = "pending_mutations"
 private const val KEY_MENU_PLANS = "menu_plans"
+private const val KEY_LAST_COOKING_VISIT = "last_cooking_visit"
 private const val KEY_LAST_EXPANDED_MENU_PLAN_ID = "last_expanded_menu_plan_id"
 private const val KEY_RECIPES = "recipes"
 private const val KEY_STANDALONE_RECIPE_PROGRESS = "standalone_recipe_progress"
@@ -572,6 +573,12 @@ object ShoppingRepository {
     }
 
     fun getLastMainSection(): String? = prefs.getString(KEY_LAST_MAIN_SECTION, null)
+
+    fun saveLastCookingVisit(key: String) {
+        prefs.edit().putString(KEY_LAST_COOKING_VISIT, key).apply()
+    }
+
+    fun getLastCookingVisit(): String? = prefs.getString(KEY_LAST_COOKING_VISIT, null)
 
     fun saveLastExpandedMenuPlanId(id: String?) {
         prefs.edit().apply {

@@ -58,3 +58,6 @@ fun isFutureWeekday(dateStr: String): Boolean = try {
 } catch (e: Exception) {
     false
 }
+
+internal fun List<GroceryItem>.forShop(shopId: String?): List<GroceryItem> =
+    if (shopId == null) this else filter { shopId in it.supermarket.toShopIds() }

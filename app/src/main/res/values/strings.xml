@@ -36,4 +36,5 @@
     <string name="timer_notification_single_paused">Timer er på pause</string>
     <string name="timer_notification_next_step">Næste trin: %1$s</string>
     <string name="timer_notification_subtitle"></string>
+    <string name="all_shops">Alle butikker</string>
 </resources>

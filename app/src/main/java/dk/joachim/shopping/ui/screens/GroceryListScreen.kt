@@ -1,5 +1,6 @@
 package dk.joachim.shopping.ui.screens
 
+import dk.joachim.shopping.ui.theme.SeasonalBackground
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -12,9 +13,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -39,8 +38,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -56,6 +53,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Store
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Button
@@ -91,6 +89,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,7 +102,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -130,6 +128,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dk.joachim.shopping.R
 import dk.joachim.shopping.data.CatalogItem
 import dk.joachim.shopping.data.GroceryItem
+import dk.joachim.shopping.data.forShop
 import dk.joachim.shopping.data.Shop
 import dk.joachim.shopping.data.UserCategory
 import dk.joachim.shopping.data.WEEKDAYS
@@ -281,39 +280,50 @@ fun GroceryListScreen(
             }
         }
     ) { paddingValues ->
+        SeasonalBackground(paddingValues, hasFab = true)
+        val shopIds = remember(items) { items.flatMap { it.supermarket.toShopIds() }.distinct() }
+        var selectedShop by rememberSaveable(list?.id) { mutableStateOf<String?>(null) }
+        val shopId = selectedShop?.takeIf { it in shopIds }
+        LaunchedEffect(shopIds, selectedShop) {
+            if (shopId == null) selectedShop = null
+        }
+        val visibleItems = remember(items, shopId) { items.forShop(shopId) }
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = viewModel::refresh,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
+            modifier = Modifier.fillMaxSize().padding(paddingValues),
         ) {
-        if (items.isEmpty()) {
-            EmptyState(
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            GroceryItemList(
-                items = items,
-                userCategories = uiState.userCategories,
-                shops = uiState.shops,
-                itemAddedCount = uiState.itemAddedCount,
-                initialSyncDone = uiState.initialSyncDone,
-                onToggle = viewModel::toggleItem,
-                onDelete = viewModel::deleteItem,
-                onRemoveAllChecked = viewModel::deleteCheckedItems,
-                onUpdateName = viewModel::updateItemName,
-                onUpdateWeekday = viewModel::updateItemWeekday,
-                onUpdatePrice = viewModel::updateItemPrice,
-                onUpdateSupermarket = viewModel::updateItemSupermarket,
-                onAdjustQuantity = viewModel::adjustItemQuantity,
-                onSetQuantity = viewModel::setItemQuantity,
-                onUpdateComment = viewModel::updateItemComment,
-                onUpdateCategory = viewModel::updateItemCategory,
-                contentPadding = PaddingValues(0.dp),
-            )
+            if (items.isEmpty()) {
+                EmptyState(
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                GroceryItemList(
+                    items = visibleItems,
+                    existingItems = items,
+                    shopId = shopId,
+                    shopIds = shopIds,
+                    onShopSelected = { selectedShop = it },
+                    userCategories = uiState.userCategories,
+                    catalogItems = uiState.catalogItems,
+                    shops = uiState.shops,
+                    itemAddedCount = uiState.itemAddedCount,
+                    initialSyncDone = uiState.initialSyncDone,
+                    onToggle = viewModel::toggleItem,
+                    onDelete = viewModel::deleteItem,
+                    onRemoveAllChecked = { viewModel.deleteCheckedItems(shopId) },
+                    onUpdateName = viewModel::updateItemName,
+                    onUpdateWeekday = viewModel::updateItemWeekday,
+                    onUpdatePrice = viewModel::updateItemPrice,
+                    onUpdateSupermarket = viewModel::updateItemSupermarket,
+                    onAdjustQuantity = viewModel::adjustItemQuantity,
+                    onSetQuantity = viewModel::setItemQuantity,
+                    onUpdateComment = viewModel::updateItemComment,
+                    onUpdateCategory = viewModel::updateItemCategory,
+                    contentPadding = PaddingValues(0.dp),
+                )
+            }
         }
-        } // PullToRefreshBox
     }
 
     if (showCalculator) {
@@ -354,7 +364,49 @@ fun GroceryListScreen(
 }
 
 @Composable
+private fun GroceryShopFilter(
+    shopIds: List<String>,
+    shops: List<Shop>,
+    selectedId: String?,
+    onSelect: (String?) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val allShops = stringResource(R.string.all_shops)
+    val names = shops.associate { it.id to it.name }
+    Box(Modifier.padding(horizontal = 8.dp)) {
+        TextButton(onClick = { expanded = true }) {
+            Icon(Icons.Default.Store, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(selectedId?.let { names[it] ?: it } ?: allShops)
+            Icon(Icons.Default.ExpandMore, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            val options = listOf(null) + shopIds.sortedBy { names[it] ?: it }
+            options.forEach { id ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            id?.let { names[it] ?: it } ?: allShops,
+                            fontWeight = if (id == selectedId) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(id)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun GroceryItemList(
+    shopIds: List<String>,
+    onShopSelected: (String?) -> Unit,
+    existingItems: List<GroceryItem>,
+    shopId: String?,
+    catalogItems: List<CatalogItem>,
     items: List<GroceryItem>,
     userCategories: List<UserCategory>,
     shops: List<Shop>,
@@ -397,6 +449,11 @@ private fun GroceryItemList(
     val listState = rememberLazyListState()
     var handledInitialSync by rememberSaveable { mutableStateOf(false) }
     var handledItemAddedCount by rememberSaveable { mutableIntStateOf(0) }
+    var previousShopId by remember { mutableStateOf(shopId) }
+    LaunchedEffect(shopId) {
+        if (previousShopId != shopId) listState.scrollToItem(0)
+        previousShopId = shopId
+    }
     LaunchedEffect(initialSyncDone) {
         if (initialSyncDone && !handledInitialSync) {
             handledInitialSync = true
@@ -409,12 +466,14 @@ private fun GroceryItemList(
         if (itemWasAdded) listState.animateScrollToItem(0)
     }
 
-    LaunchedEffect(scrollToFutureItemId, futureItems) {
+    val showShopFilter = shopIds.isNotEmpty()
+    LaunchedEffect(scrollToFutureItemId, futureItems, showShopFilter) {
         val targetId = scrollToFutureItemId ?: return@LaunchedEffect
         val targetIndexInFuture = futureItems.indexOfFirst { it.id == targetId }
         if (targetIndexInFuture < 0) return@LaunchedEffect
         futureItemsExpanded = true
-        val futureHeaderIndex = grouped.entries.sumOf { 2 + it.value.size }
+        val filterRows = if (showShopFilter) 1 else 0
+        val futureHeaderIndex = filterRows + grouped.entries.sumOf { 2 + it.value.size }
         val targetIndex = futureHeaderIndex + 1 + targetIndexInFuture
         snapshotFlow { listState.layoutInfo.totalItemsCount }
             .first { it > targetIndex }
@@ -432,6 +491,12 @@ private fun GroceryItemList(
             bottom = contentPadding.calculateBottomPadding() + 80.dp
         ),
     ) {
+        if (showShopFilter) {
+            item(key = "shop_filter") {
+                GroceryShopFilter(shopIds, shops, shopId, onShopSelected)
+            }
+        }
+
         // ── Active items grouped by category ──────────────────────────────
         grouped.forEach { (categoryId, categoryItems) ->
             val userCategory = categoryMap[categoryId]
@@ -443,6 +508,8 @@ private fun GroceryItemList(
             }
             itemsIndexed(categoryItems, key = { _, it -> it.id }) { index, item ->
                 GroceryItemCard(
+                    catalogItems = catalogItems,
+                    existingItems = existingItems,
                     item = item,
                     userCategories = userCategories,
                     shops = shops,
@@ -482,6 +549,8 @@ private fun GroceryItemList(
             if (futureItemsExpanded) {
                 itemsIndexed(futureItems, key = { _, it -> it.id }) { index, item ->
                     GroceryItemCard(
+                        catalogItems = catalogItems,
+                        existingItems = existingItems,
                         item = item,
                         userCategories = userCategories,
                         shops = shops,
@@ -516,6 +585,8 @@ private fun GroceryItemList(
             if (checkedSectionExpanded) {
                 itemsIndexed(checked, key = { _, it -> it.id }) { index, item ->
                     GroceryItemCard(
+                        catalogItems = catalogItems,
+                        existingItems = existingItems,
                         item = item,
                         userCategories = userCategories,
                         shops = shops,
@@ -662,6 +733,8 @@ private fun CategoryHeader(name: String) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun GroceryItemCard(
+    catalogItems: List<CatalogItem>,
+    existingItems: List<GroceryItem>,
     item: GroceryItem,
     userCategories: List<UserCategory>,
     shops: List<Shop>,
@@ -753,26 +826,7 @@ private fun GroceryItemCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (item.quantity != "1") {
-                        Box(
-                            modifier = Modifier
-                                .widthIn(min = 24.dp, max = 96.dp)
-                                .heightIn(min = 24.dp)
-                                .background(
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f * contentAlpha),
-                                    shape = RoundedCornerShape(6.dp),
-                                )
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = item.quantity,
-                                style = MaterialTheme.typography.labelMedium,
-                                textDecoration = textDecoration,
-                                color = textColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        GroceryQuantityBadge(item.quantity, contentAlpha, textDecoration)
                     }
                 }
                 Row(
@@ -899,6 +953,8 @@ private fun GroceryItemCard(
 
     if (showDetailsDialog) {
         ItemDetailsDialog(
+            catalogItems = catalogItems,
+            existingItems = existingItems,
             item = item,
             userCategories = userCategories,
             shops = shops,
@@ -977,21 +1033,20 @@ private fun ShopSelectorField(
                         itemsIndexed(shops, key = { _, shop -> shop.id }) { _, shop ->
                             val selected = shop.id in pendingIds
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .toggleable(
-                                        value = selected,
-                                        role = Role.Checkbox,
-                                        onValueChange = { checked ->
-                                            pendingIds = if (checked) pendingIds + shop.id
-                                            else pendingIds - shop.id
-                                        },
-                                    )
-                                    .padding(vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    onValueChange((pendingIds + shop.id).toShopSelection())
+                                    showSelector = false
+                                },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Checkbox(checked = selected, onCheckedChange = null)
+                                Checkbox(
+                                    checked = selected,
+                                    onCheckedChange = { checked ->
+                                        pendingIds = if (checked) pendingIds + shop.id
+                                        else pendingIds - shop.id
+                                    },
+                                )
                                 Box(
                                     modifier = Modifier.size(12.dp).clip(CircleShape)
                                         .background(shop.backgroundColor.toColor())
@@ -1007,9 +1062,110 @@ private fun ShopSelectorField(
     }
 }
 
+internal data class GrocerySuggestion(
+    val catalog: CatalogItem?,
+    val listItem: GroceryItem?,
+) {
+    val name = catalog?.name ?: requireNotNull(listItem).name
+    val categoryId = catalog?.category ?: listItem?.category
+    val quantity = listItem?.takeUnless { it.isChecked }?.quantity?.ifBlank { "1" }
+}
+
+internal fun grocerySuggestions(
+    query: String,
+    catalog: List<CatalogItem>,
+    items: List<GroceryItem>,
+): List<GrocerySuggestion> {
+    val term = query.trim()
+    if (term.isEmpty()) return emptyList()
+    val matches = items.filter { it.name.contains(term, ignoreCase = true) }
+        .sortedBy { it.isChecked }
+        .distinctBy { it.name.trim().lowercase() }
+    val byName = matches.associateBy { it.name.trim().lowercase() }
+    val catalogMatches = catalog.asSequence()
+        .filter { it.name.contains(term, ignoreCase = true) }
+        .map { GrocerySuggestion(it, byName[it.name.trim().lowercase()]) }
+    return (catalogMatches + matches.asSequence().map { GrocerySuggestion(null, it) })
+        .distinctBy { it.name.trim().lowercase() }
+        .take(6).toList()
+}
+
+@Composable
+private fun GroceryQuantityBadge(
+    quantity: String,
+    contentAlpha: Float = 1f,
+    textDecoration: TextDecoration = TextDecoration.None,
+) {
+    Box(
+        modifier = Modifier
+            .widthIn(min = 24.dp, max = 96.dp)
+            .heightIn(min = 24.dp)
+            .background(
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f * contentAlpha),
+                shape = RoundedCornerShape(6.dp),
+            )
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = quantity,
+            style = MaterialTheme.typography.labelMedium,
+            textDecoration = textDecoration,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun GrocerySuggestionRow(
+    suggestion: GrocerySuggestion,
+    categories: List<UserCategory>,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = suggestion.name,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    suggestion.quantity?.let { GroceryQuantityBadge(it) }
+                }
+                categories.firstOrNull { it.id == suggestion.categoryId }?.let {
+                    Text(it.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        onClick = onClick,
+    )
+}
+
+private fun Modifier.dismissOnDoubleTap(onDismiss: () -> Unit): Modifier = composed {
+    val focusManager = LocalFocusManager.current
+    val dismiss by rememberUpdatedState(onDismiss)
+    pointerInput(focusManager) {
+        detectTapGestures(
+            onTap = { focusManager.clearFocus() },
+            onDoubleTap = { dismiss() },
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ItemDetailsDialog(
+    catalogItems: List<CatalogItem>,
+    existingItems: List<GroceryItem>,
     item: GroceryItem,
     userCategories: List<UserCategory>,
     shops: List<Shop>,
@@ -1049,6 +1205,7 @@ private fun ItemDetailsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.dismissOnDoubleTap(onDismiss),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1074,46 +1231,68 @@ private fun ItemDetailsDialog(
             ) {
 
                 // ── Name ──────────────────────────────────────────────────
-                OutlinedTextField(
-                    value = nameText,
-                    onValueChange = { value ->
-                        nameText = value
-                    },
-                    label = { Text("Navn") },
-                    leadingIcon = {
-                        IconButton(
-                            onClick = {
-                                val encoded = Uri.encode(nameText.ifBlank { item.name })
-                                val intent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://etilbudsavis.dk/soeg/$encoded")
+                var expanded by remember { mutableStateOf(false) }
+                val suggestions = remember(nameText, catalogItems, existingItems) {
+                    grocerySuggestions(nameText, catalogItems, existingItems)
+                }
+                val showSuggestions = expanded && suggestions.isNotEmpty()
+                ExposedDropdownMenuBox(
+                    expanded = showSuggestions,
+                    onExpandedChange = { expanded = it },
+                ) {
+                    OutlinedTextField(
+                        value = nameText,
+                        onValueChange = { value ->
+                            nameText = value
+                            expanded = value.isNotBlank()
+                        },
+                        label = { Text("Navn") },
+                        leadingIcon = {
+                            IconButton(
+                                onClick = {
+                                    val encoded = Uri.encode(nameText.ifBlank { item.name })
+                                    val intent = Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://etilbudsavis.dk/soeg/$encoded")
+                                    )
+                                    context.startActivity(intent)
+                                }
+                            ) {
+                                Icon(
+                                    modifier = Modifier.size(24.dp),
+                                    painter = painterResource(R.drawable.ic_etilbudsavis),
+                                    contentDescription = "Søg på eTilbudsavis"
                                 )
-                                context.startActivity(intent)
                             }
-                        ) {
-                            Icon(
-                                modifier = Modifier.size(24.dp),
-                                painter = painterResource(R.drawable.ic_etilbudsavis),
-                                contentDescription = "Søg på eTilbudsavis"
-                            )
-                        }
-                    },
-                    trailingIcon = {
-                        if (nameText.isNotEmpty()) {
-                            IconButton(onClick = { nameText = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Ryd navn")
+                        },
+                        trailingIcon = {
+                            if (nameText.isNotEmpty()) {
+                                IconButton(onClick = { nameText = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Ryd navn")
+                                }
                             }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        },
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable),
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        )
                     )
-                )
+                    ExposedDropdownMenu(
+                        expanded = showSuggestions,
+                        onDismissRequest = { expanded = false },
+                    ) {
+                        suggestions.forEach { suggestion ->
+                            GrocerySuggestionRow(suggestion, userCategories) {
+                                nameText = suggestion.name
+                                expanded = false
+                            }
+                        }
+                    }
+                }
 
                 // ── Category (only when item is under Andet — move to another aisle) ──
                 if (itemIsInAndetBucketForEditing(item, userCategories)) {
@@ -1424,51 +1603,15 @@ private fun AddGroceryItemDialog(
         suggestionDelay = null
     }
 
-    // Catalog items matching the typed name are shown first.
-    // Items from the current list that aren't in the catalog fill the remainder.
-    data class Suggestion(
-        val name: String,
-        val categoryId: String,
-        val fromCatalog: Boolean,
-        val source: Any
-    )
-
     val suggestions = remember(name, catalogItems, existingItems) {
-        if (name.isBlank()) emptyList()
-        else {
-            val catalogMatches = catalogItems
-                .filter { it.name.contains(name.trim(), ignoreCase = true) }
-                .map { Suggestion(it.name, it.category, true, it) }
-            val catalogNames = catalogMatches.map { it.name.lowercase() }.toSet()
-            val listMatches = existingItems
-                .filter {
-                    it.name.contains(
-                        name.trim(),
-                        ignoreCase = true
-                    ) && it.name.lowercase() !in catalogNames
-                }
-                .distinctBy { it.name }
-                .map { Suggestion(it.name, it.category, false, it) }
-            (catalogMatches + listMatches).take(6)
-        }
+        grocerySuggestions(name, catalogItems, existingItems)
     }
     val showSuggestions = suggestionsExpanded && suggestionDelay == null && suggestions.isNotEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.dismissOnDoubleTap(onDismiss),
         properties = DialogProperties(dismissOnClickOutside = false),
-        modifier = Modifier.composed {
-            val focusManager = LocalFocusManager.current
-            pointerInput(focusManager) {
-                awaitEachGesture {
-                    // Let text fields, buttons, and scrolling handle the gesture first.
-                    awaitFirstDown(pass = PointerEventPass.Final)
-                    if (waitForUpOrCancellation(pass = PointerEventPass.Final) != null) {
-                        focusManager.clearFocus()
-                    }
-                }
-            }
-        },
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1477,21 +1620,21 @@ private fun AddGroceryItemDialog(
             ) {
                 Text(stringResource(R.string.add_items))
                 val canAdd = name.isNotBlank() && (category != null || userCategories.isEmpty())
-                if (showCloseInsteadOfAdd) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.close)
-                        )
-                    }
-                } else {
-                    Button(
-                        onClick = onConfirm,
-                        enabled = canAdd,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
-                    ) {
-                        Text(stringResource(R.string.add))
-                    }
+                // Keep the same tap target so a second tap closes after adding.
+                Button(
+                    onClick = {
+                        if (showCloseInsteadOfAdd) {
+                            onDismiss()
+                        } else {
+                            onConfirm()
+                            showCloseInsteadOfAdd = true
+                        }
+                    },
+                    enabled = showCloseInsteadOfAdd || canAdd,
+                    modifier = Modifier.widthIn(min = 88.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    Text(stringResource(if (showCloseInsteadOfAdd) R.string.close else R.string.add))
                 }
             }
         },
@@ -1505,7 +1648,6 @@ private fun AddGroceryItemDialog(
                     focusRequester.requestFocus()
                     keyboardController?.show()
                 } else {
-                    showCloseInsteadOfAdd = true
                     if (nameFieldValue.text != name) {
                         nameFieldValue = TextFieldValue(name, selection = TextRange(name.length))
                     }
@@ -1585,38 +1727,15 @@ private fun AddGroceryItemDialog(
                         onDismissRequest = { suggestionsExpanded = false }
                     ) {
                         suggestions.forEach { suggestion ->
-                            val categoryName = userCategories
-                                .firstOrNull { it.id == suggestion.categoryId }?.name
-                            DropdownMenuItem(
-                                text = {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = suggestion.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        if (categoryName != null) {
-                                            Text(
-                                                text = categoryName,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                },
-                                onClick = {
-                                    nameFieldValue = TextFieldValue(
-                                        text = suggestion.name,
-                                        selection = TextRange(suggestion.name.length),
-                                    )
-                                    if (suggestion.fromCatalog) {
-                                        onFillFromCatalogSuggestion(suggestion.source as CatalogItem)
-                                    } else {
-                                        onFillFromSuggestion(suggestion.source as GroceryItem)
-                                    }
-                                    suggestionsExpanded = false
-                                }
-                            )
+                            GrocerySuggestionRow(suggestion, userCategories) {
+                                nameFieldValue = TextFieldValue(
+                                    text = suggestion.name,
+                                    selection = TextRange(suggestion.name.length),
+                                )
+                                suggestion.catalog?.let(onFillFromCatalogSuggestion)
+                                    ?: suggestion.listItem?.let(onFillFromSuggestion)
+                                suggestionsExpanded = false
+                            }
                         }
                     }
                 }

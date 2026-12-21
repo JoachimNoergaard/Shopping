@@ -1,5 +1,6 @@
 package dk.joachim.shopping.ui.screens
 
+import dk.joachim.shopping.ui.theme.SeasonalBackground
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
@@ -97,6 +98,7 @@ fun CatalogItemsScreen(
             }
         }
     ) { padding ->
+        SeasonalBackground(padding, hasFab = true)
         if (uiState.items.isEmpty()) {
             Box(
                 modifier = Modifier
