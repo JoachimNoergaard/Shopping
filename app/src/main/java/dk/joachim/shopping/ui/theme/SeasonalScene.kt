@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -73,6 +74,7 @@ internal fun SeasonalFlightHost(theme: AppTheme, content: @Composable () -> Unit
     val entryHeights = remember { listOf(.20f, .32f, .44f, .56f, .68f) }
     var entryHeight by remember(theme) { mutableFloatStateOf(0f) }
     var snowballNumber by remember(theme) { mutableIntStateOf(0) }
+    var birdsFromRight by remember(theme) { mutableStateOf(List(3) { false }) }
     var path by remember(theme) { mutableStateOf<FlightPath?>(null) }
     val tapsToFly = remember(target) { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     fun CoroutineScope.fly() {
@@ -81,6 +83,7 @@ internal fun SeasonalFlightHost(theme: AppTheme, content: @Composable () -> Unit
             entryHeight = entryHeights.filterNot { it == entryHeight }.random()
             path = FlightPath.entries.filterNot { it == path }.random()
             if (theme == AppTheme.Winter) snowballNumber++
+            if (theme == AppTheme.Spring) birdsFromRight = List(3) { Random.nextBoolean() }
             flight.snapTo(0f)
             flight.animateTo(1f, tween(theme.flightDurationMs, easing = LinearEasing))
         }
@@ -165,7 +168,10 @@ internal fun SeasonalFlightHost(theme: AppTheme, content: @Composable () -> Unit
                         }
                         val dx = bird.width * (lead + .3f * sin(phase))
                         val dy = bird.height * (.5f + index * 3f + .4f * sin(phase * 1.3f))
-                        translate(x + dx, y + dy) { with(painter) { draw(bird) } }
+                        // Mirror both the bird and its trajectory around the screen centre.
+                        scale(if (birdsFromRight[index]) -1f else 1f, 1f, pivot = center) {
+                            translate(x + dx, y + dy) { with(painter) { draw(bird) } }
+                        }
                     }
                 } else if (winterFrames != null) {
                     val frame = winterFrames.frameAt(t * BIRD_CYCLES / 4f)
