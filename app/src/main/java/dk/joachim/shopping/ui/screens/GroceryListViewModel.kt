@@ -50,17 +50,17 @@ class GroceryListViewModel(savedStateHandle: SavedStateHandle) : ViewModel() {
         viewModelScope.launch {
             repository.purgeExpiredCheckedItems(listId)
         }
-        viewModelScope.launch {
-            repository.syncList(listId)
-            _initialSyncDone.value = true
-        }
     }
 
-    fun refresh() {
+    fun refresh(showSpinner: Boolean = true) {
         viewModelScope.launch {
-            _isRefreshing.value = true
-            repository.syncList(listId)
-            _isRefreshing.value = false
+            if (showSpinner) _isRefreshing.value = true
+            try {
+                repository.syncList(listId)
+                _initialSyncDone.value = true
+            } finally {
+                if (showSpinner) _isRefreshing.value = false
+            }
         }
     }
 

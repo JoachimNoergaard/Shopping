@@ -81,6 +81,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,6 +104,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -174,7 +176,7 @@ fun GroceryListScreen(
     BackHandler { onNavigateBack() }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.refresh()
+        viewModel.refresh(showSpinner = false)
     }
 
     Scaffold(
@@ -290,7 +292,7 @@ fun GroceryListScreen(
         val visibleItems = remember(items, shopId) { items.forShop(shopId) }
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
-            onRefresh = viewModel::refresh,
+            onRefresh = { viewModel.refresh() },
             modifier = Modifier.fillMaxSize().padding(paddingValues),
         ) {
             if (items.isEmpty()) {
@@ -368,17 +370,20 @@ private fun GroceryShopFilter(
     shopIds: List<String>,
     shops: List<Shop>,
     selectedId: String?,
+    onOpen: () -> Unit,
     onSelect: (String?) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val allShops = stringResource(R.string.all_shops)
     val names = shops.associate { it.id to it.name }
     Box(Modifier.padding(horizontal = 8.dp)) {
-        TextButton(onClick = { expanded = true }) {
+        TextButton(onClick = {
+            onOpen()
+            expanded = true
+        }) {
             Icon(Icons.Default.Store, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(selectedId?.let { names[it] ?: it } ?: allShops)
-            Icon(Icons.Default.ExpandMore, contentDescription = null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             val options = listOf(null) + shopIds.sortedBy { names[it] ?: it }
@@ -448,6 +453,7 @@ private fun GroceryItemList(
 
     val listState = rememberLazyListState()
     var handledInitialSync by rememberSaveable { mutableStateOf(false) }
+    var filterIntroduced by rememberSaveable { mutableStateOf(false) }
     var handledItemAddedCount by rememberSaveable { mutableIntStateOf(0) }
     var previousShopId by remember { mutableStateOf(shopId) }
     LaunchedEffect(shopId) {
@@ -455,7 +461,7 @@ private fun GroceryItemList(
         previousShopId = shopId
     }
     LaunchedEffect(initialSyncDone) {
-        if (initialSyncDone && !handledInitialSync) {
+        if (initialSyncDone && !handledInitialSync && !filterIntroduced) {
             handledInitialSync = true
             listState.scrollToItem(0)
         }
@@ -467,6 +473,28 @@ private fun GroceryItemList(
     }
 
     val showShopFilter = shopIds.isNotEmpty()
+    LaunchedEffect(showShopFilter) {
+        if (showShopFilter && !filterIntroduced) {
+            delay(800)
+            val shouldScroll = !filterIntroduced && !listState.canScrollBackward && !listState.isScrollInProgress
+            filterIntroduced = true
+            if (shouldScroll) listState.animateScrollToItem(1)
+        }
+    }
+    // Leave just enough room for the first content row to reach the top on short lists.
+    val minimumBottomPadding by remember(listState) {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            val rows = layout.visibleItemsInfo
+            val first = rows.firstOrNull { it.index == 1 }
+            val last = rows.lastOrNull()
+            if (first != null && last != null && last.index == layout.totalItemsCount - 1) {
+                val contentHeight = last.offset + last.size - first.offset
+                (layout.viewportEndOffset - contentHeight).coerceAtLeast(0)
+            } else 0
+        }
+    }
+    val bottomPadding = contentPadding.calculateBottomPadding() + 80.dp
     LaunchedEffect(scrollToFutureItemId, futureItems, showShopFilter) {
         val targetId = scrollToFutureItemId ?: return@LaunchedEffect
         val targetIndexInFuture = futureItems.indexOfFirst { it.id == targetId }
@@ -488,12 +516,20 @@ private fun GroceryItemList(
             start = 16.dp,
             end = 16.dp,
             top = contentPadding.calculateTopPadding() + 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 80.dp
+            bottom = if (showShopFilter) {
+                maxOf(bottomPadding, with(LocalDensity.current) { minimumBottomPadding.toDp() })
+            } else bottomPadding
         ),
     ) {
         if (showShopFilter) {
             item(key = "shop_filter") {
-                GroceryShopFilter(shopIds, shops, shopId, onShopSelected)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    GroceryShopFilter(
+                        shopIds, shops, shopId,
+                        onOpen = { filterIntroduced = true },
+                        onSelect = onShopSelected,
+                    )
+                }
             }
         }
 
