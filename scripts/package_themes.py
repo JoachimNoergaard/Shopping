@@ -39,6 +39,7 @@ def sheet_sizes(theme):
                 and 1 <= w <= 4096 and 1 <= h <= 4096
                 and 1 <= cols <= 64 and 1 <= rows <= 64
                 and w % cols == h % rows == 0 and 1 <= frames <= min(256, rows * cols)
+                and 0 <= grid.get("splitEntry", 0) <= .5
                 and isinstance(grid.get("repeatX", False), bool) and 0 <= grid.get("lift", .25) <= 1
                 and 0 <= grid.get("opacity", 1) <= 1 and 0 <= grid.get("cycles", 1) <= 60):
             raise ValueError(f"Invalid grid for {slot}")

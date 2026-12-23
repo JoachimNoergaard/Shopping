@@ -164,3 +164,15 @@ for the incoming segment. Start at time 0 and end at 1. Set `x` to null to
 place the entire moving sprite beyond the left screen edge. In path mode
 `flightScale` sets its height relative to the bottom sprite. See Soccer for
 an example. Publish path settings only after updating the Android renderer.
+
+Set `sprites.bottom.splitEntry` to a fraction from 0 to 0.5 to bring the
+two halves of each frame in from opposite edges. The same fraction at the
+end is used for their exit. With this enabled the pitch is the tap target
+while the players are off screen. Zero retains the usual bottom placement.
+
+For a paired animation over the screen content, set `sprites.bottom.centerY`
+to a fraction of the available screen height (0.5 centres the players).
+This requires a flight path. Set `entryDelay` on the same grid to delay the
+players while the ball moves. Both delay and splitEntry use fractions of
+the full animation. Their combined duration including the exit must fit
+within one cycle. The ground remains at the bottom and handles replay taps.
