@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "themes": [
+    {
+      "id": "Standard",
+      "label": "Standard",
+      "scene": "Standard",
+      "enabled": true,
+      "suggestOn": null,
+      "intervalMs": 120000,
+      "durationMs": 4000,
+      "light": {
+        "primary": "#692D91",
+        "primaryContainer": "#EEDAFF",
+        "onPrimaryContainer": "#370952",
+        "secondary": "#654882",
+        "secondaryContainer": "#E7D2FA",
+        "onSecondaryContainer": "#381852",
+        "background": "#F3EBFB",
+        "onBackground": "#271C31",
+        "surface": "#FFFBFF",
+        "onSurface": "#271C31",
+        "surfaceVariant": "#E9DFF1",
+        "onSurfaceVariant": "#51435E",
+        "surfaceContainer": "#F7F0FD",
+        "surfaceContainerHigh": "#F0E6FA",
+        "surfaceContainerHighest": "#E9DEF5",
+        "outline": "#796788",
+        "onPrimary": "#FFFFFF",
+        "onSecondary": "#FFFFFF"
+      },
+      "dark": {
+        "primary": "#DEB5FF",
+        "onPrimary": "#400D60",
+        "primaryContainer": "#57217B",
+        "onPrimaryContainer": "#F3DEFF",
+        "secondary": "#D4B9ED",
+        "onSecondary": "#351D4D",
+        "secondaryContainer": "#503369",
+        "onSecondaryContainer": "#F2DFFF",
+        "background": "#191220",
+        "onBackground": "#F4E8FA",
+        "surface": "#291E34",
+        "onSurface": "#F4E8FA",
+        "surfaceVariant": "#463750",
+        "onSurfaceVariant": "#D7C5E2",
+        "surfaceContainer": "#251A30",
+        "surfaceContainerHigh": "#33243F",
+        "surfaceContainerHighest": "#40304C",
+        "outline": "#AB98B8"
+      },
+      "assets": {}
+    }
+  ]
+}

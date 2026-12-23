@@ -16,6 +16,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import dk.joachim.shopping.ui.theme.LocalThemeSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +81,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -179,6 +182,7 @@ fun GroceryListScreen(
         viewModel.refresh(showSpinner = false)
     }
 
+    val bursts = remember(list?.id) { mutableStateListOf<BurstEvent>() }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
@@ -220,7 +224,7 @@ fun GroceryListScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_vipps_smile),
                                 contentDescription = "Åbn MobilePay",
-                                tint = if (isSystemInDarkTheme()) Color.White else Color.Black,
+                                tint = if (LocalThemeSpec.current.useDarkPalette(isSystemInDarkTheme())) Color.White else Color.Black,
                                 modifier = Modifier.size(24.dp),
                             )
                         }
@@ -311,7 +315,11 @@ fun GroceryListScreen(
                     shops = uiState.shops,
                     itemAddedCount = uiState.itemAddedCount,
                     initialSyncDone = uiState.initialSyncDone,
-                    onToggle = viewModel::toggleItem,
+                    onToggle = { item ->
+                        viewModel.toggleItem(item.id)
+                        val emojis = item.completionEmojis()
+                        if (emojis.isNotEmpty()) bursts.add(BurstEvent(emojis))
+                    },
                     onDelete = viewModel::deleteItem,
                     onRemoveAllChecked = { viewModel.deleteCheckedItems(shopId) },
                     onUpdateName = viewModel::updateItemName,
@@ -325,6 +333,12 @@ fun GroceryListScreen(
                     contentPadding = PaddingValues(0.dp),
                 )
             }
+        }
+    }
+
+    bursts.forEach { burst ->
+        key(burst) {
+            CompletionBurst(burst.emojis) { bursts.remove(burst) }
         }
     }
 
@@ -417,7 +431,7 @@ private fun GroceryItemList(
     shops: List<Shop>,
     itemAddedCount: Int,
     initialSyncDone: Boolean,
-    onToggle: (String) -> Unit,
+    onToggle: (GroceryItem) -> Unit,
     onDelete: (String) -> Unit,
     onRemoveAllChecked: () -> Unit,
     onUpdateName: (String, String) -> Unit,
@@ -551,7 +565,7 @@ private fun GroceryItemList(
                     shops = shops,
                     isFirst = index == 0,
                     isLast = index == categoryItems.lastIndex,
-                    onToggle = { onToggle(item.id) },
+                    onToggle = { onToggle(item) },
                     onDelete = { onDelete(item.id) },
                     onUpdateName = { onUpdateName(item.id, it) },
                     onUpdateWeekday = { weekday ->
@@ -592,7 +606,7 @@ private fun GroceryItemList(
                         shops = shops,
                         isFirst = index == 0,
                         isLast = index == futureItems.lastIndex,
-                        onToggle = { onToggle(item.id) },
+                        onToggle = { onToggle(item) },
                         onDelete = { onDelete(item.id) },
                         onUpdateName = { onUpdateName(item.id, it) },
                         onUpdateWeekday = { onUpdateWeekday(item.id, it) },
@@ -628,7 +642,7 @@ private fun GroceryItemList(
                         shops = shops,
                         isFirst = index == 0,
                         isLast = index == checked.lastIndex,
-                        onToggle = { onToggle(item.id) },
+                        onToggle = { onToggle(item) },
                         onDelete = { onDelete(item.id) },
                         onUpdateName = { onUpdateName(item.id, it) },
                         onUpdateWeekday = { weekday ->
@@ -1581,7 +1595,7 @@ private fun EmptyState(modifier: Modifier = Modifier) {
         Icon(
             painter = painterResource(R.drawable.ic_shark_shopper),
             contentDescription = null,
-            tint = if (isSystemInDarkTheme()) Color.White else Color(0xFF461264),
+            tint = if (LocalThemeSpec.current.useDarkPalette(isSystemInDarkTheme())) Color.White else Color(0xFF461264),
             modifier = Modifier.size(160.dp)
         )
         Spacer(modifier = Modifier.height(16.dp))

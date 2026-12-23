@@ -7,9 +7,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import dk.joachim.shopping.ui.theme.AppTheme
+import dk.joachim.shopping.ui.theme.LocalCatalog
+import dk.joachim.shopping.ui.theme.LocalThemeSpec
+import dk.joachim.shopping.ui.theme.ThemeSpec
 import dk.joachim.shopping.ui.theme.LocalTheme
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -69,7 +72,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
-    onThemeChange: (AppTheme) -> Unit,
+    onThemeChange: (ThemeSpec) -> Unit,
     viewModel: ProfileViewModel = viewModel(),
     onNavigateBack: () -> Unit,
     onLogout: () -> Unit = {},
@@ -248,9 +251,9 @@ fun ProfileScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ThemePicker(onThemeChange: (AppTheme) -> Unit) {
+private fun ThemePicker(onThemeChange: (ThemeSpec) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val current = LocalTheme.current
+    val current = LocalThemeSpec.current
     OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
         Text("Tema", modifier = Modifier.weight(1f))
         Text(current.label)
@@ -259,11 +262,15 @@ private fun ThemePicker(onThemeChange: (AppTheme) -> Unit) {
         ModalBottomSheet(onDismissRequest = { open = false }) {
             Text("Vælg tema", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
             Column(Modifier.selectableGroup()) {
-                AppTheme.entries.forEach { theme ->
+                LocalCatalog.current.available.forEach { theme ->
                     val selected = current == theme
                     ListItem(
-                        headlineContent = { Text(theme.label) },
-                        trailingContent = { RadioButton(selected = selected, onClick = null) },
+                        headlineContent = {
+                            Text(
+                                theme.label,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        },
                         modifier = Modifier.selectable(selected, role = Role.RadioButton) {
                             open = false
                             onThemeChange(theme)

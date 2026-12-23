@@ -9,6 +9,9 @@ android {
     namespace = "dk.joachim.shopping"
     compileSdk = 35
 
+    sourceSets["test"].resources.srcDir("src/main/assets")
+    sourceSets["test"].resources.srcDir("../server/themes")
+
     defaultConfig {
         applicationId = "dk.joachim.shopping"
         minSdk = 26

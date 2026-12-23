@@ -7,16 +7,10 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import dk.joachim.shopping.R
 import kotlin.math.roundToInt
-
-private const val TRAVEL_MS = 1440
-internal const val SNOWBALL_DURATION_MS = TRAVEL_MS + 1120
 
 // The sprites are unevenly spaced. Anchor each crop at its leading edge.
 private data class BallFrame(val left: Int, val right: Int, val centerY: Int, val diameter: Int)
@@ -37,10 +31,11 @@ private val splashCells = listOf(
 
 @Composable
 internal fun SnowballFlight(progress: State<Float>, entryHeight: Float, mirrored: Boolean) {
-    val sheet = ImageBitmap.imageResource(R.drawable.snowball_storyboard)
+    val style = LocalThemeSpec.current.sceneStyle
+    val sheet = themeSheet("snowball_storyboard")
     Canvas(Modifier.fillMaxSize().systemBarsPadding().scale(if (mirrored) -1f else 1f, 1f)) {
         val t = progress.value
-        val impact = TRAVEL_MS.toFloat() / SNOWBALL_DURATION_MS
+        val impact = style["travelMs"] / (style["travelMs"] + style["splashMs"])
         val travel = (t / impact).coerceAtMost(1f)
         val splash = ((t - impact) / (1f - impact)).coerceIn(0f, 1f)
         val column = if (t < impact) (travel * 4).toInt().coerceAtMost(3) else
@@ -51,10 +46,10 @@ internal fun SnowballFlight(progress: State<Float>, entryHeight: Float, mirrored
                 else -> 3
             }
         val cell = if (t < impact) flightCells[column] else splashCells[column]
-        val diameter = minOf(82.dp.toPx(), size.width * .22f, size.height * .18f) * .4489f
+        val diameter = minOf(style["snowballSizeDp"].dp.toPx(), size.width * .22f, size.height * .18f) * style.flightScale
         val scale = diameter * (.42f + .58f * travel) / cell.diameter
         val x = size.width * travel
-        val y = size.height * (entryHeight - .36f * travel * (1f - travel))
+        val y = size.height * (entryHeight - style["arcHeight"] * style.pathScale * travel * (1f - travel))
         val cropWidth = cell.right - cell.left
         val width = (cropWidth * scale).roundToInt()
         drawImage(

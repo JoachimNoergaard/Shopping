@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.core.view.WindowCompat
+import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,8 +40,16 @@ import dk.joachim.shopping.ui.screens.OnboardingScreen
 import dk.joachim.shopping.ui.screens.ProfileScreen
 import dk.joachim.shopping.ui.screens.ShopsScreen
 import dk.joachim.shopping.ui.twoFingerSwipe
-import dk.joachim.shopping.ui.theme.AppTheme
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import dk.joachim.shopping.ui.theme.ThemeSpec
+import dk.joachim.shopping.ui.theme.ThemeRepository
+import dk.joachim.shopping.ui.theme.LocalCatalog
+import dk.joachim.shopping.ui.theme.LocalThemeRepository
+import androidx.compose.runtime.CompositionLocalProvider
 import dk.joachim.shopping.ui.theme.ShoppingTheme
+import dk.joachim.shopping.ui.theme.rememberThemeSheets
+import dk.joachim.shopping.ui.theme.SeasonalThemeSuggestion
 
 class MainActivity : ComponentActivity() {
 
@@ -66,14 +77,38 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val appearance = getSharedPreferences("appearance", MODE_PRIVATE)
         setContent {
-            var theme by remember {
-                val saved = appearance.getString("theme", null)
-                mutableStateOf(AppTheme.entries.firstOrNull { it.name == saved } ?: AppTheme.Standard)
+            val repository = remember { ThemeRepository(applicationContext) }
+            var catalog by remember { mutableStateOf(repository.initial) }
+            LaunchedEffect(repository) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    repository.updates.run(repository.lastChecked(catalog)) {
+                        val latest = repository.refresh(catalog)
+                        if (latest != null) catalog = latest
+                        latest != null
+                    }
+                }
             }
-            ShoppingTheme(theme = theme) {
-                ShoppingNavHost { selected ->
-                    theme = selected
-                    appearance.edit().putString("theme", selected.name).apply()
+            var selectedId by remember { mutableStateOf(appearance.getString("theme", null)) }
+            val requested = catalog.selected(selectedId)
+            var attempt by remember { mutableStateOf(0) }
+            val sheets = rememberThemeSheets(repository, catalog, requested, attempt = attempt)
+            val theme = if (sheets == null) catalog.selected(null) else requested
+            val selectTheme: (ThemeSpec) -> Unit = { selected ->
+                if (selectedId == selected.id && sheets == null) attempt++
+                selectedId = selected.id
+                appearance.edit().putString("theme", selected.id).apply()
+            }
+            val lightBars = !theme.useDarkPalette(isSystemInDarkTheme())
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = lightBars
+                    isAppearanceLightNavigationBars = lightBars
+                }
+            }
+            CompositionLocalProvider(LocalCatalog provides catalog, LocalThemeRepository provides repository) {
+                ShoppingTheme(theme, sheets.orEmpty()) {
+                    ShoppingNavHost(onThemeChange = selectTheme)
+                    SeasonalThemeSuggestion(appearance, requested, selectTheme)
                 }
             }
         }
@@ -105,7 +140,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ShoppingNavHost(onThemeChange: (AppTheme) -> Unit) {
+private fun ShoppingNavHost(onThemeChange: (ThemeSpec) -> Unit) {
     val onboardingDone = remember { ShoppingRepository.isOnboardingDone() }
 
     val navController = rememberNavController()
@@ -229,6 +264,8 @@ private fun ShoppingNavHost(onThemeChange: (AppTheme) -> Unit) {
             }
         }
         composable("profile") {
+            val updates = LocalThemeRepository.current.updates
+            LaunchedEffect(updates) { updates.onProfileEntered() }
             ProfileScreen(
                 onThemeChange = onThemeChange,
                 onNavigateBack = { navController.popBackStack() },
