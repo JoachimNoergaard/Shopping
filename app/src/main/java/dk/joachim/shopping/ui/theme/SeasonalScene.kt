@@ -369,7 +369,7 @@ private fun SeasonalArtwork(padding: PaddingValues, hasFab: Boolean) {
         val width = height * aspect
         val inset = style.insetDp.dp + if (hasFab) 66.dp else 0.dp
         val left = if (target.preview) (w - width) / 2 else (w - inset.toPx() - width).coerceAtLeast(0f)
-        val top = h - ground - height + 6.dp.toPx()
+        val top = h - ground - height + (6f + style.bottomOffsetDp).dp.toPx()
         target.bounds = Rect(target.origin + Offset(left, top), Size(width, height))
         translate(left, top) {
             with(decoration) { draw(Size(height * intrinsicSize.width / intrinsicSize.height, height)) }

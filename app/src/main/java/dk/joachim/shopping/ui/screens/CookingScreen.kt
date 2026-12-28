@@ -326,6 +326,11 @@ fun CookingScreen(
                 base.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             }
         }
+        val matchingPlans = remember(uiState.menuPlans, uiState.searchQuery, uiState.recipeCourseTypeFilter, showRecipeSearchList) {
+            if (showRecipeSearchList && uiState.recipeCourseTypeFilter.isNullOrBlank()) {
+                searchMenuPlans(uiState.menuPlans, uiState.searchQuery)
+            } else emptyList()
+        }
         val overviewItems = remember(uiState.pinnedRecipes, uiState.menuPlans, uiState.lastCookingVisit) {
             cookingOverview(uiState.pinnedRecipes, uiState.menuPlans, uiState.lastCookingVisit)
         }
@@ -354,7 +359,7 @@ fun CookingScreen(
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = viewModel::updateSearchQuery,
-                label = { Text("Søg i opskrifter") },
+                label = { Text("Søg i madplaner og opskrifter") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = if (uiState.searchQuery.isNotBlank()) {
                     {
@@ -410,6 +415,32 @@ fun CookingScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            val planCard: @Composable (MenuPlan) -> Unit = { plan ->
+                MenuPlanCard(
+                    plan = plan,
+                    onTogglePinned = { viewModel.setMenuPlanPinned(plan.id, !plan.isPinned) },
+                    recipes = uiState.recipesForPlan(plan),
+                    isExpanded = uiState.expandedPlanId == plan.id,
+                    onToggleExpand = { viewModel.togglePlanExpanded(plan.id) },
+                    onEditPlan = { viewModel.requestEditPlan(plan) },
+                    onRemoveRecipe = { recipeId ->
+                        viewModel.requestRemoveRecipeFromMenuPlan(
+                            plan.id,
+                            recipeId,
+                        )
+                    },
+                    onEditRecipe = { recipe ->
+                        viewModel.openRecipeViewer(
+                            recipe,
+                            plan.id,
+                        )
+                    },
+                    groceryListName = uiState.targetGroceryListName,
+                    canAddToGroceryList = uiState.canAddIngredientsToGroceryList,
+                    onAddIngredientToGroceryList = viewModel::addMergedIngredientToGroceryList,
+                )
+            }
+
             if (uiState.isLoading) {
                 Box(
                     modifier = Modifier
@@ -426,7 +457,11 @@ fun CookingScreen(
                     contentPadding = PaddingValues(bottom = 88.dp),
                 ) {
                     if (showRecipeSearchList) {
-                        if (recipesForSearchList.isEmpty()) {
+                        items(matchingPlans, key = { planKey(it.id) }) { plan ->
+                            planCard(plan)
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+                        if (recipesForSearchList.isEmpty() && matchingPlans.isEmpty()) {
                             item(key = "empty_search") {
                                 EmptyRecipesState(
                                     isFiltered = uiState.searchQuery.isNotBlank() ||
@@ -495,31 +530,18 @@ fun CookingScreen(
                                         )
                                     }
                                     is CookingOverviewItem.Plan -> {
-                                        MenuPlanCard(
-                                            plan = item.plan,
-                                            recipes = uiState.recipesForPlan(item.plan),
-                                            isExpanded = uiState.expandedPlanId == item.plan.id,
-                                            onToggleExpand = { viewModel.togglePlanExpanded(item.plan.id) },
-                                            onEditPlan = { viewModel.requestEditPlan(item.plan) },
-                                            onRemoveRecipe = { recipeId ->
-                                                viewModel.requestRemoveRecipeFromMenuPlan(
-                                                    item.plan.id,
-                                                    recipeId,
-                                                )
-                                            },
-                                            onEditRecipe = { recipe ->
-                                                viewModel.openRecipeViewer(
-                                                    recipe,
-                                                    item.plan.id,
-                                                )
-                                            },
-                                            groceryListName = uiState.targetGroceryListName,
-                                            canAddToGroceryList = uiState.canAddIngredientsToGroceryList,
-                                            onAddIngredientToGroceryList = viewModel::addMergedIngredientToGroceryList,
-                                        )
+                                        planCard(item.plan)
                                     }
                                 }
                             }
+                        }
+                    } else if (uiState.menuPlans.isNotEmpty() || uiState.recipes.isNotEmpty()) {
+                        item(key = "empty_overview") {
+                            Text(
+                                "Søg efter en madplan eller opskrift, og tryk på bogmærket for at fastgøre den her.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -2800,6 +2822,7 @@ private fun AddIngredientToGroceryListDialog(
 @Composable
 private fun MenuPlanCard(
     plan: MenuPlan,
+    onTogglePinned: () -> Unit,
     recipes: List<Recipe>,
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
@@ -2857,6 +2880,14 @@ private fun MenuPlanCard(
                     text = infoParts.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
+                )
+            }
+            IconButton(onClick = onTogglePinned) {
+                Icon(
+                    imageVector = if (plan.isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                    contentDescription = if (plan.isPinned) "Fjern ${plan.name} fra oversigt"
+                        else "Fastgør ${plan.name} til oversigt",
+                    tint = if (plan.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(
@@ -3409,13 +3440,13 @@ private fun EmptyRecipesState(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = if (isFiltered) "Ingen opskrifter matcher søgningen" else "Ingen opskrifter endnu",
+            text = if (isFiltered) "Ingen resultater" else "Ingen madplaner eller opskrifter endnu",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = if (isFiltered) "Prøv en anden søgning" else "Tryk + for at oprette din første opskrift",
+            text = if (isFiltered) "Prøv en anden søgning" else "Tryk + for at oprette en madplan eller opskrift",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -3833,13 +3864,17 @@ internal sealed class CookingOverviewItem(val key: String) {
     data class PinnedRecipe(val recipe: Recipe) : CookingOverviewItem(pinnedKey(recipe.id))
 }
 
+internal fun searchMenuPlans(plans: List<MenuPlan>, query: String): List<MenuPlan> =
+    plans.filter { it.name.contains(query.trim(), ignoreCase = true) }
+        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+
 internal fun cookingOverview(
     pinnedRecipes: List<Recipe>,
     plans: List<MenuPlan>,
     lastVisit: String?,
 ): List<CookingOverviewItem> = buildList {
     pinnedRecipes.forEach { add(CookingOverviewItem.PinnedRecipe(it)) }
-    plans.forEach { add(CookingOverviewItem.Plan(it)) }
+    plans.filter { it.isPinned }.forEach { add(CookingOverviewItem.Plan(it)) }
     val index = indexOfFirst { it.key == lastVisit }
     if (index > 0) add(0, removeAt(index))
 }

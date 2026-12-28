@@ -8,6 +8,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CustomThemeTest {
+    @Test
+    fun runnersFollowLeftwardPassOnlyDuringExit() {
+        val grid = SpriteGrid(344, 274, splitEntry = 1f / 7f)
+        val pass = listOf(FlightPoint(0f, .5f, .8f), FlightPoint(1f, null, .3f))
+        assertTrue(!grid.chaseLeft(.1f, pass))
+        assertTrue(!grid.chaseLeft(.84f, pass))
+        assertTrue(grid.chaseLeft(.86f, pass))
+        assertTrue(!grid.chaseLeft(.95f, emptyList()))
+        assertTrue(!grid.chaseLeft(.95f, pass.reversed()))
+        assertEquals(380f, grid.entryOffset(1f, 380f), .001f)
+    }
+
     private val hash = "a".repeat(64)
 
     private fun parse(grid: String) = ThemeCatalog.parse("""

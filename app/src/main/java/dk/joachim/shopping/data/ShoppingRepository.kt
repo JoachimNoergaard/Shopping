@@ -239,6 +239,15 @@ object ShoppingRepository {
         }
     }
 
+    fun setMenuPlanPinned(id: String, pinned: Boolean) {
+        val plan = _menuPlans.value.firstOrNull { it.id == id } ?: return
+        val changed = plan.copy(isPinned = pinned)
+        val updated = _menuPlans.value.map { if (it.id == id) changed else it }
+        _menuPlans.value = updated
+        saveMenuPlans(updated)
+        scope.launch { RemoteDataSource.upsertMenuPlan(changed) }
+    }
+
     fun deleteMenuPlan(id: String) {
         val plan = _menuPlans.value.firstOrNull { it.id == id } ?: return
         val updated = _menuPlans.value.filter { it.id != id }

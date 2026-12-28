@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "revision": 25,
+  "revision": 35,
   "themes": [
     {
       "id": "Standard",
@@ -485,15 +485,16 @@
       },
       "assets": {
         "snowball_storyboard": "0e24615ecd3eb89855b118809dd63a715a380437018e204c254f4c9b4bbe677a",
-        "snowman_wave_1": "db57ee8678e0a76fba63b887c618998bff3674704f04022605472afef2c03fcb",
-        "snowman_wave_2": "9d486b729ae158d87dad32fe7ee35bc3eeb2328a48710ba39ec3cd8a5e63e504",
-        "snowman_wave_3": "59cdf24dc27f0cca00ba9be233f4e3c9ba84d46f78f6b4b55414b38963ef7549"
+        "snowman_wave_1": "17c74612a94920104f65c8bb9361d96d00a2bfbcd1b065c2b52a80d0162e5e11",
+        "snowman_wave_2": "864a9fcfa757bb1c27c3e69b7328b48b935bede98859e71b06608ec5603d76ec",
+        "snowman_wave_3": "5e28c9decbe93fe68cbb156f487aadd9cf36637737370e1aa9dc997d5ffc9dba"
       },
       "style": {
         "mode": "System",
         "bottomSizeDp": 100,
         "insetDp": 16,
         "groundDp": 12,
+        "bottomOffsetDp": 10,
         "bottomCycles": 1.536,
         "flightScale": 0.4489,
         "direction": "Alternate",
@@ -579,7 +580,7 @@
       },
       "style": {
         "mode": "Dark",
-        "bottomSizeDp": 312,
+        "bottomSizeDp": 100,
         "insetDp": 0,
         "groundDp": 140,
         "bottomCycles": 1,
@@ -605,8 +606,8 @@
         "ground": {
           "width": 967,
           "height": 369,
-          "repeatX": true,
-          "lift": 0.88
+          "repeatX": false,
+          "lift": 0.06
         },
         "bottom": {
           "width": 2408,
@@ -614,7 +615,6 @@
           "columns": 7,
           "rows": 6,
           "splitEntry": 0.142857,
-          "centerY": 0.5,
           "entryDelay": 0.142857
         },
         "flight": {
@@ -673,7 +673,7 @@
               "arc": 0.304545
             },
             {
-              "time": 0.72619,
+              "time": 0.600529,
               "x": 0.652174,
               "y": 0.809091,
               "arc": 0.218182
@@ -712,7 +712,7 @@
         }
       },
       "assets": {
-        "ground": "7b54f36bd0be1e7c34f3582ee7170255819c91c00c9f5470854b0ff693595f4f",
+        "ground": "22dbbd2b0eea8d3456d9a26718b51ce1e8312b811965d454ebc49b37a787662f",
         "bottom": "9854b9b189c9dea3266df3880f79c460f9d73d81f99c5154412fbef362020c4d",
         "flight": "38cb998b6ff4899e25818d7c09c70e31b716c894615bfdb9aa761304b8f860c8"
       }

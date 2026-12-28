@@ -943,6 +943,9 @@ class CookingViewModel : ViewModel() {
     fun addRecipeToMenuPlan(planId: String, recipeId: String) =
         repository.addRecipeToMenuPlan(planId, recipeId)
 
+    fun setMenuPlanPinned(planId: String, pinned: Boolean) =
+        repository.setMenuPlanPinned(planId, pinned)
+
     fun setRecipePinned(recipeId: String, pinned: Boolean) =
         repository.setRecipePinned(recipeId, pinned)
 

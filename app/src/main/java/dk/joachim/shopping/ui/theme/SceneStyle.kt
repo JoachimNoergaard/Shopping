@@ -19,11 +19,13 @@ data class SceneStyle(
     val autoPlay: Boolean,
     val tapToPlay: Boolean,
     val effects: Map<String, Float>,
+    val bottomOffsetDp: Float = 0f,
 ) {
     operator fun get(name: String) = effects.getValue(name)
 
     internal fun validate(scene: AppTheme) {
         require(bottomSizeDp in 12f..400f && insetDp in 0f..200f && groundDp in 1f..300f)
+        require(bottomOffsetDp in -bottomSizeDp..bottomSizeDp)
         require(bottomCycles in 0f..30f && flightScale in .1f..3f && pathScale in 0f..2f)
         require(entryHeights.size in 1..32 && entryHeights.all { it in 0f..1f })
         val checked = mutableSetOf<String>()

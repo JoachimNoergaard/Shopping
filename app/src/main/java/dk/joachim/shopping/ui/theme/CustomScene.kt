@@ -82,12 +82,25 @@ internal fun SpriteGrid.entryOffset(progress: Float, distance: Float): Float {
 }
 
 
+// Follow a pass that finishes beyond the left edge, keeping both runners together.
+internal fun SpriteGrid.chaseLeft(progress: Float, path: List<FlightPoint>): Boolean =
+    splitEntry > 0f && progress >= 1f - splitEntry && path.isNotEmpty() && path.last().x == null
+
 private fun DrawScope.drawPlayers(
     bottom: SpriteGrid, decoration: ImageBitmap, hit: Rect, progress: Float, style: SceneStyle,
+    path: List<FlightPoint> = emptyList(),
 ) {
     val pose = cycleProgress(progress, style.bottomCycles)
     if (bottom.splitEntry == 0f) {
         sprite(bottom, decoration, pose, hit)
+    } else if (bottom.chaseLeft(progress, path)) {
+        val runners = hit.translate(Offset(-bottom.entryOffset(progress, hit.right), 0f))
+        clipRect(right = runners.center.x) { sprite(bottom, decoration, pose, runners) }
+        clipRect(left = runners.center.x, right = runners.right) {
+            // The right runner faces outwards in the exit frames.
+            val pivot = Offset(runners.center.x + runners.width / 4f, runners.center.y)
+            scale(-1f, 1f, pivot = pivot) { sprite(bottom, decoration, pose, runners) }
+        }
     } else {
         val left = hit.translate(Offset(-bottom.entryOffset(progress, hit.center.x), 0f))
         val right = hit.translate(Offset(bottom.entryOffset(progress, size.width - hit.center.x), 0f))
@@ -148,7 +161,7 @@ internal fun CustomBackground(padding: PaddingValues, hasFab: Boolean) {
             val x = if (bottom.splitEntry > 0) (size.width - inset - w) / 2 else if (target.preview) (size.width - w) / 2 else size.width - w - inset
             val y = size.height - h - depth * (ground?.lift ?: 0f)
             hit = Rect(Offset(x, y), Size(w, h))
-            drawPlayers(bottom, decoration, hit, progress, style)
+            drawPlayers(bottom, decoration, hit, progress, style, flight?.path.orEmpty())
         }
         if (flight != null && moving != null && target.flight.isRunning) {
             drawPass(flight, moving, hit, progress, style)
@@ -172,7 +185,7 @@ internal fun CustomFlight(progress: State<Float>, entry: Float, mirrored: Boolea
             val w = h * bottom.aspect
             val top = (size.height * centerY - h / 2).coerceIn(0f, size.height - h)
             val hit = Rect(Offset((size.width - w) / 2, top), Size(w, h))
-            drawPlayers(bottom, players, hit, progress.value, style)
+            drawPlayers(bottom, players, hit, progress.value, style, grid.path)
             drawPass(grid, image, hit, progress.value, style)
         }
         return

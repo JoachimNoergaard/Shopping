@@ -167,6 +167,7 @@ object RemoteDataSource {
                     recipeIds = plan.recipeIds,
                     recipeProgress = plan.recipeProgress,
                     recipeServings = plan.recipeServings,
+                    isPinned = plan.isPinned,
                     createdAt = plan.createdAt,
                 )
             )

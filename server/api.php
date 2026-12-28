@@ -575,15 +575,19 @@ if ($method === 'PUT' && count($segments) === 4 && $segments[0] === 'profile' &&
     $recipeProgress = json_encode($body['recipeProgress'] ?? new \stdClass());
     $recipeServings = json_encode($body['recipeServings'] ?? new \stdClass());
     $db->prepare('
-        INSERT INTO menu_plans (id, profile_id, name, description, servings, recipe_progress, recipe_servings, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)
+        INSERT INTO menu_plans (id, profile_id, name, description, servings, recipe_progress, recipe_servings, created_at, updated_at, is_pinned) VALUES (?,?,?,?,?,?,?,?,?,?)
         ON DUPLICATE KEY UPDATE
             name             = VALUES(name),
             description      = VALUES(description),
             servings         = VALUES(servings),
             recipe_progress  = VALUES(recipe_progress),
             recipe_servings  = VALUES(recipe_servings),
+            is_pinned        = COALESCE(?, is_pinned),
             updated_at       = VALUES(updated_at)
-    ')->execute([$id, $profileId, $body['name'] ?? '', $body['description'] ?? '', (int) ($body['servings'] ?? 0), $recipeProgress, $recipeServings, $body['createdAt'] ?? $now, $now]);
+    ')->execute([$id, $profileId, $body['name'] ?? '', $body['description'] ?? '', (int) ($body['servings'] ?? 0), $recipeProgress, $recipeServings, $body['createdAt'] ?? $now, $now,
+        (int) ($body['isPinned'] ?? true),
+        isset($body['isPinned']) ? (int) $body['isPinned'] : null,
+    ]);
 
     $db->prepare('DELETE FROM menu_plan_recipes WHERE menu_plan_id = ?')->execute([$id]);
     $recipeIds = $body['recipeIds'] ?? [];

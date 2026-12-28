@@ -9,6 +9,17 @@ class CookingOverviewTest {
     private val recipes = listOf("1", "2").map { Recipe(it, "profile", it, isPinned = true) }
     private val plans = listOf("1", "2").map { MenuPlan(it, "profile", it) }
 
+    @Test
+    fun unpinnedPlanStaysSearchableAndCanBeRestored() {
+        val hidden = plans.first().copy(name = "Sommerfest", isPinned = false, recipeIds = listOf("1"))
+        val all = plans.drop(1) + hidden
+        assertEquals(listOf("plan_2"), cookingOverview(emptyList(), all, planKey(hidden.id)).map { it.key })
+        assertEquals(listOf(hidden), searchMenuPlans(all, "FEST"))
+        assertEquals(all, searchMenuPlans(all, ""))
+        val restored = hidden.copy(isPinned = true)
+        assertEquals(restored, (cookingOverview(emptyList(), all.dropLast(1) + restored, planKey(hidden.id)).first() as CookingOverviewItem.Plan).plan)
+    }
+
     private fun keys(lastVisit: String?) = cookingOverview(recipes, plans, lastVisit).map { it.key }
 
     @Test

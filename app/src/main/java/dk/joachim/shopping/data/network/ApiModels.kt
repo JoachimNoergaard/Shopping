@@ -63,6 +63,7 @@ data class ApiMenuPlan(
     val recipeProgress: Map<String, List<CompletedStep>> = emptyMap(),
     val recipeServings: Map<String, Int> = emptyMap(),
     val createdAt: Long,
+    val isPinned: Boolean = true,
 ) {
     fun toMenuPlan() = MenuPlan(
         id = id,
@@ -73,12 +74,14 @@ data class ApiMenuPlan(
         recipeIds = recipeIds,
         recipeProgress = recipeProgress,
         recipeServings = recipeServings,
+        isPinned = isPinned,
         createdAt = createdAt,
     )
 }
 
 @Serializable
 data class UpsertMenuPlanRequest(
+    val isPinned: Boolean,
     val id: String,
     val profileId: String,
     val name: String,

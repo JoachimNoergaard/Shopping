@@ -318,6 +318,12 @@ $db->exec('CREATE TABLE IF NOT EXISTS menu_plans (
     INDEX idx_menu_plans_profile (profile_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 
+try {
+    $db->exec('ALTER TABLE menu_plans ADD COLUMN is_pinned TINYINT(1) NOT NULL DEFAULT 1');
+} catch (PDOException $e) {
+    if (($e->errorInfo[1] ?? null) !== 1060) throw $e;
+}
+
 $db->exec('CREATE TABLE IF NOT EXISTS menu_plan_recipes (
     menu_plan_id VARCHAR(36) NOT NULL,
     recipe_id    VARCHAR(36) NOT NULL,
@@ -987,6 +993,7 @@ function menuPlanToJson(PDO $db, array $row): array
         'recipeIds'      => $stmt->fetchAll(PDO::FETCH_COLUMN),
         'recipeProgress' => (object) $progress,
         'recipeServings' => (object) $recipeServings,
+        'isPinned' => (bool) ($row['is_pinned'] ?? true),
         'createdAt'      => (int) $row['created_at'],
     ];
 }

@@ -13,6 +13,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -45,7 +50,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
@@ -1200,6 +1204,36 @@ private fun GrocerySuggestionRow(
     )
 }
 
+private fun Modifier.clearNameOnLongPress(enabled: Boolean, onClear: () -> Unit): Modifier = composed {
+    if (!enabled) return@composed this
+    val clear by rememberUpdatedState(onClear)
+    val haptic = LocalHapticFeedback.current
+    semantics {
+        onLongClick(label = "Ryd navn") {
+            clear()
+            true
+        }
+    }.pointerInput(Unit) {
+        awaitEachGesture {
+            // Observe before text selection, leaving taps and scrolling to the field.
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val cancelled = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+                    if (!change.pressed || change.id != down.id ||
+                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+                    ) break
+                }
+                true
+            }
+            if (cancelled == null) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                clear()
+            }
+        }
+    }
+}
+
 private fun Modifier.dismissOnDoubleTap(onDismiss: () -> Unit): Modifier = composed {
     val focusManager = LocalFocusManager.current
     val dismiss by rememberUpdatedState(onDismiss)
@@ -1315,16 +1349,14 @@ private fun ItemDetailsDialog(
                                 )
                             }
                         },
-                        trailingIcon = {
-                            if (nameText.isNotEmpty()) {
-                                IconButton(onClick = { nameText = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Ryd navn")
-                                }
-                            }
-                        },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable),
+                        modifier = Modifier.fillMaxWidth()
+                            .clearNameOnLongPress(nameText.isNotEmpty()) {
+                                expanded = false
+                                nameText = ""
+                            }
+                            .menuAnchor(MenuAnchorType.PrimaryEditable),
                         textStyle = MaterialTheme.typography.bodyMedium,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -1741,26 +1773,16 @@ private fun AddGroceryItemDialog(
                             }
                         },
                         label = { Text(stringResource(R.string.name)) },
-                        trailingIcon = {
-                            if (name.isNotEmpty()) {
-                                IconButton(onClick = {
-                                    suggestionsExpanded = false
-                                    cancelSuggestionDelay()
-                                    focusManager.clearFocus()
-                                    nameFieldValue = TextFieldValue()
-                                    onNameChange("")
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Clear name"
-                                    )
-                                }
-                            }
-                        },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clearNameOnLongPress(nameFieldValue.text.isNotEmpty()) {
+                                suggestionsExpanded = false
+                                cancelSuggestionDelay()
+                                nameFieldValue = TextFieldValue()
+                                onNameChange("")
+                            }
                             .menuAnchor()
                             .focusRequester(focusRequester)
                             .onFocusChanged {

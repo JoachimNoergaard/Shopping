@@ -20,4 +20,5 @@ data class MenuPlan(
     /** Per-recipe servings overrides. If a recipe id is absent the plan-wide [servings] is used. */
     val recipeServings: Map<String, Int> = emptyMap(),
     val createdAt: Long = System.currentTimeMillis(),
+    val isPinned: Boolean = true,
 )
